@@ -22,7 +22,7 @@ Source: https://github.com/tumblr/docs (api.md, npf-spec.md), checked 2026-10-31
 | Blog posts | `GET /v2/blog/{name}/posts?npf=true&limit=20&before=&tag=&reblog_info=true` | API key |
 | Single post | `GET /v2/blog/{name}/posts/{id}?post_format=npf` | OAuth (guest fallback: `/posts?id=`) |
 | User | `GET /v2/user/info` | OAuth |
-| Dashboard | `GET /v2/user/dashboard?npf=true&limit=20&reblog_info=true` + paging params (`limit` max 20). Paging follows `_links.next.query_params`, else `offset` = posts seen; `offset` stops returning posts around 250, so from there we page by `before_id` = oldest post id seen (unverified against the live API) | OAuth |
+| Dashboard | `GET /v2/user/dashboard?npf=true&limit=20&reblog_info=true` + paging params. Documented params: `limit` (1–20), `offset`, `type`, `since_id` (posts *newer* than an id), `reblog_info`, `notes_info`, `npf`; no `_links` or offset cap documented. We follow `_links.next.query_params` if present, else `offset` = posts seen. Observed: `offset` stops returning posts around 250, so past that we try `before_id` = oldest post id seen (documented only for `/posts/draft`; if ignored, paging stops as before) | OAuth |
 | For You | `GET /v2/tabs/for_you?limit=40&cursor=` → `{ timeline: { elements: Post[], _links.next } }` — **undocumented, used by official clients; may stop working** (403/404 → "not offered to third-party apps" state) | OAuth |
 | Likes | `GET /v2/user/likes?limit=20&before=` → `liked_posts`, `liked_count` | OAuth |
 | Following | `GET /v2/user/following?limit=20&offset=` → `blogs`, `total_blogs` | OAuth |

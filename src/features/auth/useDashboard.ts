@@ -10,9 +10,11 @@ import type { GalleryFeed } from './feed';
 const PAGE_SIZE = 20;
 
 /**
- * Tumblr stops answering `/user/dashboard` past roughly this `offset` (pages come back
- * empty), which is why the feed used to stop after ~250 posts. From here on we page by
- * `before_id` (the oldest post seen) instead.
+ * In practice `/user/dashboard` stops returning posts past roughly this `offset` (the feed
+ * used to end after ~250 posts), although Tumblr's docs list no cap. The documented
+ * alternative, `since_id`, returns posts newer than an id, so it cannot page backwards.
+ * Past the cap we try `before_id` (the oldest post seen): it is documented for drafts,
+ * not the dashboard. If Tumblr ignores it, the repeated page ends paging as before.
  */
 export const DASHBOARD_OFFSET_CAP = 250;
 
