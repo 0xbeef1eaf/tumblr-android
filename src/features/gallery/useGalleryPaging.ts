@@ -18,8 +18,15 @@ export interface UseGalleryPagingOptions<TPage, TCursor extends Cursor = number>
   /** `cursor` is `undefined` for the first page. */
   fetchPage: (cursor: TCursor | undefined, signal: AbortSignal) => Promise<TPage>;
   getItems: (page: TPage) => GalleryItem[];
-  /** Return `undefined` to stop paging. */
-  getNextCursor: (page: TPage, allPages: TPage[]) => TCursor | undefined;
+  /**
+   * Return `undefined` to stop paging. `lastCursor` is the cursor `page` was fetched with
+   * (`undefined` for the first page).
+   */
+  getNextCursor: (
+    page: TPage,
+    allPages: TPage[],
+    lastCursor: TCursor | undefined,
+  ) => TCursor | undefined;
   enabled?: boolean;
   /** Keep fetching automatically until at least this many items are loaded (default 12). */
   minItems?: number;
@@ -81,13 +88,18 @@ export function flattenGalleryPages<TPage>(pages: readonly GalleryPage<TPage>[])
 export function nextGalleryCursor<TPage, TCursor extends Cursor>(
   pages: readonly GalleryPage<TPage>[],
   pageParams: readonly unknown[],
-  getNextCursor: (page: TPage, allPages: TPage[]) => TCursor | undefined,
+  getNextCursor: (
+    page: TPage,
+    allPages: TPage[],
+    lastCursor: TCursor | undefined,
+  ) => TCursor | undefined,
 ): TCursor | undefined {
   const last = pages[pages.length - 1];
   if (!last) return undefined;
   const cursor = getNextCursor(
     last.page,
     pages.map((p) => p.page),
+    pageParams[pages.length - 1] as TCursor | undefined,
   );
   if (cursor === undefined || pageParams.includes(cursor)) return undefined;
   return cursor;

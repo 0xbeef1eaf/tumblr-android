@@ -34,7 +34,8 @@ export interface OffsetPage {
 }
 
 export interface GetDashboardParams extends OffsetPage {
-  /** Posts older than this id. Undocumented for the dashboard (only for drafts); see `DASHBOARD_OFFSET_CAP`. */
+  /** Id paging past the `offset` cap (`DASHBOARD_ID_PARAMS`). */
+  since_id?: string;
   before_id?: string;
   /** Any other paging params Tumblr hands back in `_links.next.query_params`. */
   [param: string]: string | number | AbortSignal | undefined;

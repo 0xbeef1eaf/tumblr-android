@@ -90,22 +90,41 @@ describe('dashboardNextCursor', () => {
     expect(dashboardNextCursor(pages[12]!, pages)).toBe('cursor=abc');
   });
 
-  it('switches to before_id = oldest post once the offset reaches the cap', () => {
+  /** `count` posts with descending ids starting at `top`. */
+  const ids = (top: number, count = 10) => Array.from({ length: count }, (_, j) => String(top - j));
+
+  it('switches to since_id = oldest post once the offset reaches the cap', () => {
     const pages = Array.from({ length: DASHBOARD_OFFSET_CAP / 10 }, (_, i) =>
-      page(
-        Array.from({ length: 10 }, (_, j) => String(99_999_999_999 - i * 10 - j)),
-        { offset: String((i + 1) * 10) },
-      ),
+      page(ids(99_999_999_999 - i * 10), { offset: String((i + 1) * 10) }),
     );
-    const last = pages.at(-1)!;
-    expect(dashboardNextCursor(last, pages)).toBe(
-      `before_id=${99_999_999_999 - DASHBOARD_OFFSET_CAP + 1}`,
-    );
+    const oldest = String(99_999_999_999 - DASHBOARD_OFFSET_CAP + 1);
+    expect(dashboardNextCursor(pages.at(-1)!, pages, 'offset=240')).toBe(`since_id=${oldest}`);
+  });
+
+  it('keeps paging by since_id while it brings older posts', () => {
+    const pages = [page(ids(1000)), page(ids(990))];
+    expect(dashboardNextCursor(pages[1]!, pages, 'since_id=991')).toBe('since_id=981');
+  });
+
+  it('falls back to before_id when since_id brings nothing older', () => {
+    // since_id answered with the newest posts (the top of the dashboard) again.
+    const pages = [page(ids(1000)), page(ids(1000))];
+    expect(dashboardNextCursor(pages[1]!, pages, 'since_id=991')).toBe('before_id=991');
+    // ...or with an empty page.
+    const empty = [page(ids(1000)), page([])];
+    expect(dashboardNextCursor(empty[1]!, empty, 'since_id=991')).toBe('before_id=991');
+  });
+
+  it('keeps paging by before_id while it works and stops when it does not', () => {
+    const pages = [page(ids(1000)), page(ids(990))];
+    expect(dashboardNextCursor(pages[1]!, pages, 'before_id=991')).toBe('before_id=981');
+    const stuck = [page(ids(1000)), page(ids(1000))];
+    expect(dashboardNextCursor(stuck[1]!, stuck, 'before_id=991')).toBeUndefined();
   });
 
   it('compares ids by length first (no precision loss)', () => {
     const pages = [page(['900', '1000000000000000001', '99'], { offset: '300' })];
-    expect(dashboardNextCursor(pages[0]!, pages)).toBe('before_id=99');
+    expect(dashboardNextCursor(pages[0]!, pages, 'offset=280')).toBe('since_id=99');
   });
 });
 
