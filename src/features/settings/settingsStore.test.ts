@@ -33,6 +33,7 @@ describe('settingsStore', () => {
       autoplayVideo: false,
       dashboardBuffer: 20,
       forYouBuffer: 40,
+      hideSeenPosts: false,
     });
   });
 
@@ -46,6 +47,7 @@ describe('settingsStore', () => {
       s.setAutoplayVideo(true);
       s.setDashboardBuffer(80);
       s.setForYouBuffer(10);
+      s.setHideSeenPosts(true);
     });
     const state = useSettingsStore.getState();
     expect(state).toMatchObject({
@@ -56,6 +58,7 @@ describe('settingsStore', () => {
       autoplayVideo: true,
       dashboardBuffer: 80,
       forYouBuffer: 10,
+      hideSeenPosts: true,
     });
     const persisted = JSON.parse(appStorage.getString(SETTINGS_STORE_KEY) ?? '{}');
     expect(persisted.state).toEqual({
@@ -66,6 +69,7 @@ describe('settingsStore', () => {
       autoplayVideo: true,
       dashboardBuffer: 80,
       forYouBuffer: 10,
+      hideSeenPosts: true,
     });
     expect(persisted.version).toBe(1);
   });
@@ -88,6 +92,7 @@ describe('settingsStore', () => {
       columns: 3,
       dashboardBuffer: 20,
       forYouBuffer: 40,
+      hideSeenPosts: false,
     });
   });
 

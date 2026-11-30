@@ -8,10 +8,13 @@ import { spacing, useTheme } from '@/ui/theme';
 import { SignInPrompt } from './SignInPrompt';
 import { useDashboard } from './useDashboard';
 import { useIsLiked, useToggleLike } from './useLike';
+import { useFeedHideSeen, useFeedRefresh } from './useFeedRefresh';
 import { useSession } from './useSession';
 
 function DashboardGallery() {
-  const feed = useDashboard();
+  const hideSeen = useFeedHideSeen();
+  const feed = useDashboard({ filterItems: hideSeen.filterItems });
+  const { refresh, refreshCount } = useFeedRefresh('dashboard', feed, hideSeen);
   const onLike = useToggleLike();
   const isLiked = useIsLiked();
   const viewerBuffer = useSetting('dashboardBuffer');
@@ -22,20 +25,33 @@ function DashboardGallery() {
       isFetchingNextPage={feed.isFetchingNextPage}
       hasNextPage={feed.hasNextPage}
       onEndReached={() => void feed.fetchNextPage()}
-      onRefresh={() => void feed.refresh()}
+      onRefresh={refresh}
+      scrollToTopSignal={refreshCount}
       isRefetching={feed.isRefetching}
       onLike={onLike}
       isLiked={isLiked}
       viewerBuffer={viewerBuffer}
       emptyState={
-        <View style={styles.empty} testID="dashboard-empty">
-          <Text variant="heading" align="center">
-            Your dashboard is empty
-          </Text>
-          <Text variant="body" tone="secondary" align="center">
-            Follow blogs that post photos, GIFs or video and they will show up here.
-          </Text>
-        </View>
+        hideSeen.filterItems ? (
+          <View style={styles.empty} testID="dashboard-caught-up">
+            <Text variant="heading" align="center">
+              You’re all caught up
+            </Text>
+            <Text variant="body" tone="secondary" align="center">
+              Posts you’ve already seen are hidden. Pull down or tap refresh to check for new ones,
+              or turn this off in Settings.
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.empty} testID="dashboard-empty">
+            <Text variant="heading" align="center">
+              Your dashboard is empty
+            </Text>
+            <Text variant="body" tone="secondary" align="center">
+              Follow blogs that post photos, GIFs or video and they will show up here.
+            </Text>
+          </View>
+        )
       }
     />
   );

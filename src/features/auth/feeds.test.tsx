@@ -6,7 +6,7 @@ import { API, fixtures, server } from '@/test/msw';
 
 import { createWrapper, makeTestItem, resetAuthState, signInForTest } from './auth.testutil';
 import { useBookmarksStore } from './bookmarksStore';
-import { useDashboard } from './useDashboard';
+import { DASHBOARD_OFFSET_CAP, dashboardNextCursor, useDashboard } from './useDashboard';
 import { forYouNextCursor, useForYou } from './useForYou';
 import { useLikes } from './useLikes';
 
@@ -41,7 +41,7 @@ describe('useDashboard', () => {
     expect(result.current.isLoading).toBe(false);
   });
 
-  it('loads gallery items and pages by offset = posts seen', async () => {
+  it('loads gallery items and pages by the offset in _links.next', async () => {
     signInForTest();
     fixtureThen('/v2/user/dashboard', fixtures.dashboard, { posts: [] });
     const queries = recordQueries('/v2/user/dashboard');
@@ -50,12 +50,62 @@ describe('useDashboard', () => {
     expect(queries[0]).toMatchObject({ npf: 'true', limit: '20' });
     expect(queries[0]?.offset).toBeUndefined();
 
-    // The fixture page is too short to fill the grid, so the next page loads by itself.
-    // It has 4 parseable posts (one has no id and is dropped).
-    const seen = fixtures.dashboard.response.posts.filter((p) => p.id_string).length;
+    // The fixture page is too short to fill the grid, so the next page loads by itself,
+    // at the offset Tumblr's `_links.next` gives (it counts posts we drop, too).
     await waitFor(() => expect(result.current.hasNextPage).toBe(false));
-    expect(queries[1]?.offset).toBe(String(seen));
+    expect(queries[1]).toMatchObject({ offset: '20', npf: 'true', limit: '20' });
     expect(queries).toHaveLength(2);
+  });
+});
+
+describe('dashboardNextCursor', () => {
+  const post = (id: string) => ({ id_string: id }) as never;
+  const page = (ids: string[], next?: Record<string, string>) =>
+    ({
+      posts: ids.map(post),
+      _links: next ? { next: { href: '/v2/user/dashboard', query_params: next } } : undefined,
+    }) as never;
+
+  it('stops on an empty page', () => {
+    expect(dashboardNextCursor(page([]), [page([])])).toBeUndefined();
+  });
+
+  it('counts posts seen when Tumblr sends no link', () => {
+    const p = page(['3', '2']);
+    expect(dashboardNextCursor(p, [p])).toBe('offset=2');
+  });
+
+  it('follows _links.next, ignoring the params it always sends', () => {
+    const p = page(['3'], { npf: 'true', reblog_info: 'true', limit: '20', offset: '20' });
+    expect(dashboardNextCursor(p, [p])).toBe('offset=20');
+  });
+
+  it('keeps an opaque cursor from Tumblr even past the offset cap', () => {
+    const pages = Array.from({ length: 13 }, (_, i) =>
+      page(
+        Array.from({ length: 20 }, (_, j) => String(10_000 - i * 20 - j)),
+        { cursor: 'abc' },
+      ),
+    );
+    expect(dashboardNextCursor(pages[12]!, pages)).toBe('cursor=abc');
+  });
+
+  it('switches to before_id = oldest post once the offset reaches the cap', () => {
+    const pages = Array.from({ length: DASHBOARD_OFFSET_CAP / 10 }, (_, i) =>
+      page(
+        Array.from({ length: 10 }, (_, j) => String(99_999_999_999 - i * 10 - j)),
+        { offset: String((i + 1) * 10) },
+      ),
+    );
+    const last = pages.at(-1)!;
+    expect(dashboardNextCursor(last, pages)).toBe(
+      `before_id=${99_999_999_999 - DASHBOARD_OFFSET_CAP + 1}`,
+    );
+  });
+
+  it('compares ids by length first (no precision loss)', () => {
+    const pages = [page(['900', '1000000000000000001', '99'], { offset: '300' })];
+    expect(dashboardNextCursor(pages[0]!, pages)).toBe('before_id=99');
   });
 });
 

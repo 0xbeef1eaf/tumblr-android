@@ -22,6 +22,8 @@ export interface Settings {
   dashboardBuffer: FeedBuffer;
   /** Viewer read-ahead on the For You tab; its pages are thinner, so the default is larger. */
   forYouBuffer: FeedBuffer;
+  /** Dashboard and For You skip media already on screen before (reblogs included). */
+  hideSeenPosts: boolean;
 }
 
 export interface SettingsState extends Settings {
@@ -32,6 +34,7 @@ export interface SettingsState extends Settings {
   setAutoplayVideo: (value: boolean) => void;
   setDashboardBuffer: (value: FeedBuffer) => void;
   setForYouBuffer: (value: FeedBuffer) => void;
+  setHideSeenPosts: (value: boolean) => void;
   reset: () => void;
 }
 
@@ -51,6 +54,7 @@ export function defaultSettings(windowWidth = Dimensions.get('window').width): S
     autoplayVideo: false,
     dashboardBuffer: 20,
     forYouBuffer: 40,
+    hideSeenPosts: false,
   };
 }
 
@@ -63,6 +67,7 @@ function pickSettings(state: Settings): Settings {
     autoplayVideo: state.autoplayVideo,
     dashboardBuffer: state.dashboardBuffer,
     forYouBuffer: state.forYouBuffer,
+    hideSeenPosts: state.hideSeenPosts,
   };
 }
 
@@ -77,6 +82,7 @@ export const useSettingsStore = create<SettingsState>()(
       setAutoplayVideo: (autoplayVideo) => set({ autoplayVideo }),
       setDashboardBuffer: (dashboardBuffer) => set({ dashboardBuffer }),
       setForYouBuffer: (forYouBuffer) => set({ forYouBuffer }),
+      setHideSeenPosts: (hideSeenPosts) => set({ hideSeenPosts }),
       reset: () => set(defaultSettings()),
     }),
     {

@@ -1,3 +1,5 @@
+import { StyleSheet } from 'react-native';
+
 import type { GalleryItem } from '@/domain/galleryItem';
 import { Icon, Pressable } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
@@ -20,6 +22,7 @@ export function LikeButton({ item, size = 24, color }: LikeButtonProps) {
       disabled={isPending}
       accessibilityLabel={liked ? 'Unlike' : 'Like'}
       accessibilityState={{ selected: liked, disabled: isPending }}
+      style={styles.button}
       testID="like-button"
     >
       <Icon
@@ -30,3 +33,8 @@ export function LikeButton({ item, size = 24, color }: LikeButtonProps) {
     </Pressable>
   );
 }
+
+// Pressable only sets a 44 dp minimum size: centre the icon in it like the other bar buttons.
+const styles = StyleSheet.create({
+  button: { alignItems: 'center', justifyContent: 'center' },
+});

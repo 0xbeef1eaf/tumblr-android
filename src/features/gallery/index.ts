@@ -25,6 +25,7 @@ export { useIsRevealed, useRevealStore } from './revealStore';
 export {
   flattenGalleryPages,
   lastPageNewItems,
+  lastPageVisibleItems,
   MAX_AUTO_PAGES,
   MIN_NEW_ITEMS,
   nextGalleryCursor,
@@ -43,3 +44,13 @@ export {
   useViewerReadAhead,
 } from './useViewerReadAhead';
 export type { GalleryItem } from '@/domain/galleryItem';
+export {
+  clearSeen,
+  flushSeen,
+  hideSeen,
+  markSeen,
+  mediaKey,
+  seenCount,
+  useHideSeen,
+  type HideSeen,
+} from './seenStore';
