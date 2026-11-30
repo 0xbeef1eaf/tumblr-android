@@ -6,7 +6,7 @@ import { API, fixtures, server } from '@/test/msw';
 
 import { createWrapper, makeTestItem, resetAuthState, signInForTest } from './auth.testutil';
 import { useBookmarksStore } from './bookmarksStore';
-import { DASHBOARD_OFFSET_CAP, dashboardNextCursor, useDashboard } from './useDashboard';
+import { dashboardNextCursor, useDashboard } from './useDashboard';
 import { forYouNextCursor, useForYou } from './useForYou';
 import { useLikes } from './useLikes';
 
@@ -41,90 +41,49 @@ describe('useDashboard', () => {
     expect(result.current.isLoading).toBe(false);
   });
 
-  it('loads gallery items and pages by the offset in _links.next', async () => {
+  it('loads gallery items and pages by before_id = oldest post seen', async () => {
     signInForTest();
     fixtureThen('/v2/user/dashboard', fixtures.dashboard, { posts: [] });
     const queries = recordQueries('/v2/user/dashboard');
     const { result } = await renderHook(() => useDashboard(), { wrapper: createWrapper() });
     await waitFor(() => expect(result.current.items.length).toBeGreaterThan(0));
-    expect(queries[0]).toMatchObject({ npf: 'true', limit: '20' });
+    expect(queries[0]).toMatchObject({ npf: 'true', reblog_info: 'true', limit: '20' });
+    expect(queries[0]?.before_id).toBeUndefined();
     expect(queries[0]?.offset).toBeUndefined();
 
-    // The fixture page is too short to fill the grid, so the next page loads by itself,
-    // at the offset Tumblr's `_links.next` gives (it counts posts we drop, too).
+    // The fixture page is too short to fill the grid, so the next page loads by itself.
+    const oldest = fixtures.dashboard.response.posts
+      .flatMap((p) => (p.id_string ? [BigInt(p.id_string)] : []))
+      .reduce((a, b) => (a < b ? a : b));
     await waitFor(() => expect(result.current.hasNextPage).toBe(false));
-    expect(queries[1]).toMatchObject({ offset: '20', npf: 'true', limit: '20' });
+    expect(queries[1]).toMatchObject({ before_id: String(oldest), limit: '20' });
+    expect(queries[1]?.offset).toBeUndefined();
     expect(queries).toHaveLength(2);
   });
 });
 
 describe('dashboardNextCursor', () => {
-  const post = (id: string) => ({ id_string: id }) as never;
-  const page = (ids: string[], next?: Record<string, string>) =>
-    ({
-      posts: ids.map(post),
-      _links: next ? { next: { href: '/v2/user/dashboard', query_params: next } } : undefined,
-    }) as never;
+  const page = (ids: string[]) => ({ posts: ids.map((id) => ({ id_string: id })) }) as never;
 
   it('stops on an empty page', () => {
-    expect(dashboardNextCursor(page([]), [page([])])).toBeUndefined();
+    expect(dashboardNextCursor(page([]), [page(['5']), page([])])).toBeUndefined();
   });
 
-  it('counts posts seen when Tumblr sends no link', () => {
-    const p = page(['3', '2']);
-    expect(dashboardNextCursor(p, [p])).toBe('offset=2');
+  it('is the oldest (smallest) post id over all pages', () => {
+    const pages = [page(['900', '850']), page(['870', '840', '860'])];
+    expect(dashboardNextCursor(pages[1]!, pages)).toBe('840');
   });
 
-  it('follows _links.next, ignoring the params it always sends', () => {
-    const p = page(['3'], { npf: 'true', reblog_info: 'true', limit: '20', offset: '20' });
-    expect(dashboardNextCursor(p, [p])).toBe('offset=20');
+  it('compares ids without losing precision (longer = newer)', () => {
+    const pages = [page(['834719348611514368', '834719348611514367', '99'])];
+    expect(dashboardNextCursor(pages[0]!, pages)).toBe('99');
+    const big = [page(['834719348611514368', '834719348611514367'])];
+    expect(dashboardNextCursor(big[0]!, big)).toBe('834719348611514367');
   });
 
-  it('keeps an opaque cursor from Tumblr even past the offset cap', () => {
-    const pages = Array.from({ length: 13 }, (_, i) =>
-      page(
-        Array.from({ length: 20 }, (_, j) => String(10_000 - i * 20 - j)),
-        { cursor: 'abc' },
-      ),
-    );
-    expect(dashboardNextCursor(pages[12]!, pages)).toBe('cursor=abc');
-  });
-
-  /** `count` posts with descending ids starting at `top`. */
-  const ids = (top: number, count = 10) => Array.from({ length: count }, (_, j) => String(top - j));
-
-  it('switches to since_id = oldest post once the offset reaches the cap', () => {
-    const pages = Array.from({ length: DASHBOARD_OFFSET_CAP / 10 }, (_, i) =>
-      page(ids(99_999_999_999 - i * 10), { offset: String((i + 1) * 10) }),
-    );
-    const oldest = String(99_999_999_999 - DASHBOARD_OFFSET_CAP + 1);
-    expect(dashboardNextCursor(pages.at(-1)!, pages, 'offset=240')).toBe(`since_id=${oldest}`);
-  });
-
-  it('keeps paging by since_id while it brings older posts', () => {
-    const pages = [page(ids(1000)), page(ids(990))];
-    expect(dashboardNextCursor(pages[1]!, pages, 'since_id=991')).toBe('since_id=981');
-  });
-
-  it('falls back to before_id when since_id brings nothing older', () => {
-    // since_id answered with the newest posts (the top of the dashboard) again.
-    const pages = [page(ids(1000)), page(ids(1000))];
-    expect(dashboardNextCursor(pages[1]!, pages, 'since_id=991')).toBe('before_id=991');
-    // ...or with an empty page.
-    const empty = [page(ids(1000)), page([])];
-    expect(dashboardNextCursor(empty[1]!, empty, 'since_id=991')).toBe('before_id=991');
-  });
-
-  it('keeps paging by before_id while it works and stops when it does not', () => {
-    const pages = [page(ids(1000)), page(ids(990))];
-    expect(dashboardNextCursor(pages[1]!, pages, 'before_id=991')).toBe('before_id=981');
-    const stuck = [page(ids(1000)), page(ids(1000))];
-    expect(dashboardNextCursor(stuck[1]!, stuck, 'before_id=991')).toBeUndefined();
-  });
-
-  it('compares ids by length first (no precision loss)', () => {
-    const pages = [page(['900', '1000000000000000001', '99'], { offset: '300' })];
-    expect(dashboardNextCursor(pages[0]!, pages, 'offset=280')).toBe('since_id=99');
+  it('repeats the cursor when a page brings nothing older (paging then ends)', () => {
+    const pages = [page(['900', '850']), page(['900', '880'])];
+    expect(dashboardNextCursor(pages[1]!, pages)).toBe(dashboardNextCursor(pages[0]!, [pages[0]!]));
   });
 });
 

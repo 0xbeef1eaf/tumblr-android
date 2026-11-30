@@ -131,7 +131,7 @@ describe('OAuth endpoints', () => {
   });
 
   it('getDashboard drops malformed posts instead of failing the page', async () => {
-    const page = await getDashboard({ offset: 20 });
+    const page = await getDashboard({ beforeId: '742388136108763455' });
     expect(page.posts).toHaveLength(4);
   });
 

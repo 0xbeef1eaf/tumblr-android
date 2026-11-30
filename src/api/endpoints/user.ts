@@ -33,23 +33,24 @@ export interface OffsetPage {
   signal?: AbortSignal;
 }
 
-export interface GetDashboardParams extends OffsetPage {
-  /** Id paging past the `offset` cap (`DASHBOARD_ID_PARAMS`). */
-  since_id?: string;
-  before_id?: string;
-  /** Any other paging params Tumblr hands back in `_links.next.query_params`. */
-  [param: string]: string | number | AbortSignal | undefined;
+export interface GetDashboardParams {
+  /**
+   * Posts older than this post id. Not in Tumblr's dashboard docs (only drafts), but it is
+   * the only way to page deep: `offset` is clamped at 250, `since_id` returns newer posts.
+   */
+  beforeId?: string;
+  limit?: number;
+  signal?: AbortSignal;
 }
 
 /** `GET /v2/user/dashboard?npf=true&reblog_info=true` (OAuth). */
 export function getDashboard({
+  beforeId,
   limit = 20,
   signal,
-  ...paging
 }: GetDashboardParams = {}): Promise<DashboardResponse> {
-  const extra = paging as Record<string, string | number | undefined>;
   return apiFetch('/v2/user/dashboard', {
-    query: { ...extra, npf: true, reblog_info: true, limit },
+    query: { npf: true, reblog_info: true, limit, before_id: beforeId },
     auth: 'bearer',
     schema: DashboardResponseSchema,
     signal,

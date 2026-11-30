@@ -22,7 +22,7 @@ Source: https://github.com/tumblr/docs (api.md, npf-spec.md), checked 2026-10-31
 | Blog posts | `GET /v2/blog/{name}/posts?npf=true&limit=20&before=&tag=&reblog_info=true` | API key |
 | Single post | `GET /v2/blog/{name}/posts/{id}?post_format=npf` | OAuth (guest fallback: `/posts?id=`) |
 | User | `GET /v2/user/info` | OAuth |
-| Dashboard | `GET /v2/user/dashboard?npf=true&limit=20&reblog_info=true` + paging params. Documented params: `limit` (1–20), `offset`, `type`, `since_id` ("get a set of posts, and then get posts since the last ID of the previous set"), `reblog_info`, `notes_info`, `npf`. We follow `_links.next.query_params` if present, else `offset` = posts seen. Observed: `offset` stops returning posts around 250, so past that we page by `since_id` = oldest post id seen, falling back to `before_id` (documented for drafts) if `since_id` brings nothing older, and stopping if neither does | OAuth |
+| Dashboard | `GET /v2/user/dashboard?npf=true&limit=20&reblog_info=true&before_id=` (`limit` max 20). Paged by `before_id` = oldest post id seen. Checked against the live API (2026-11-30): `offset` is clamped at 250 (larger offsets return the offset-250 page again), `since_id` returns posts *newer* than the id, no `_links` are returned; `before_id` (documented only for drafts) paged 800 posts deep with no gaps or repeats | OAuth |
 | For You | `GET /v2/tabs/for_you?limit=40&cursor=` → `{ timeline: { elements: Post[], _links.next } }` — **undocumented, used by official clients; may stop working** (403/404 → "not offered to third-party apps" state) | OAuth |
 | Likes | `GET /v2/user/likes?limit=20&before=` → `liked_posts`, `liked_count` | OAuth |
 | Following | `GET /v2/user/following?limit=20&offset=` → `blogs`, `total_blogs` | OAuth |

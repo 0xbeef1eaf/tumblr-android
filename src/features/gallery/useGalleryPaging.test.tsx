@@ -44,14 +44,6 @@ describe('nextGalleryCursor', () => {
   it('continues with a fresh cursor and new items', () => {
     expect(nextGalleryCursor([page(['a:0']), page(['b:0'])], [undefined, 5], () => 4)).toBe(4);
   });
-
-  it('tells the caller which cursor the last page was fetched with', () => {
-    const getNext = jest.fn(() => 9);
-    nextGalleryCursor([page(['a:0']), page(['b:0'])], [undefined, 5], getNext);
-    expect(getNext).toHaveBeenCalledWith(null, [null, null], 5);
-    nextGalleryCursor([page(['a:0'])], [undefined], getNext);
-    expect(getNext).toHaveBeenLastCalledWith(null, [null], undefined);
-  });
 });
 
 describe('lastPageNewItems', () => {
