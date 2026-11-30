@@ -45,6 +45,12 @@ export interface ZoomableImageProps {
 }
 
 /**
+ * A finger that travels further than this (dp) is a swipe or pan, not a tap. Without it a
+ * quick swipe between pages also fired the single tap and toggled the chrome.
+ */
+export const TAP_SLOP = 10;
+
+/**
  * Pinch (1–4×, anchored at the focal point), pan while zoomed (bounds-clamped),
  * double tap → `onDoubleTap`, single tap → `onSingleTap` (DESIGN §3.7).
  */
@@ -158,6 +164,7 @@ function ZoomableImageImpl({
 
   const doubleTap = useTapGesture({
     numberOfTaps: 2,
+    maxDistance: TAP_SLOP,
     enabled: onDoubleTap !== undefined,
     onActivate: () => {
       'worklet';
@@ -166,6 +173,7 @@ function ZoomableImageImpl({
   });
 
   const singleTap = useTapGesture({
+    maxDistance: TAP_SLOP,
     onActivate: () => {
       'worklet';
       if (onSingleTap) scheduleOnRN(onSingleTap);

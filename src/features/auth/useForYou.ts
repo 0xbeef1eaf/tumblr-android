@@ -1,7 +1,7 @@
 import { getForYou } from '@/api/endpoints/user';
 import type { ForYouPage } from '@/api/schemas/user';
 import { normalizePosts } from '@/domain/galleryItem';
-import { useGalleryMinItems, useGalleryPaging } from '@/features/gallery';
+import { useGalleryMinItems, useGalleryPaging, type GalleryItem } from '@/features/gallery';
 
 import { useAuthStore } from './authStore';
 import type { GalleryFeed } from './feed';
@@ -21,8 +21,12 @@ export function forYouNextCursor(page: ForYouPage): string | undefined {
  * Tumblr's algorithmic "For You" feed (`/v2/tabs/for_you`, undocumented; see API.md),
  * paged by the opaque cursor from `_links.next`.
  */
+export interface UseForYouOptions {
+  /** Narrows the visible items (e.g. "hide posts you've seen"); paging counts only these. */
+  filterItems?: (items: GalleryItem[]) => GalleryItem[];
+}
 
-export function useForYou(): GalleryFeed {
+export function useForYou({ filterItems }: UseForYouOptions = {}): GalleryFeed {
   const signedIn = useAuthStore((s) => s.status === 'signedIn');
   const minItems = useGalleryMinItems();
   return useGalleryPaging<ForYouPage, string>({
@@ -32,5 +36,6 @@ export function useForYou(): GalleryFeed {
     getNextCursor: forYouNextCursor,
     enabled: signedIn,
     minItems,
+    filterItems,
   });
 }

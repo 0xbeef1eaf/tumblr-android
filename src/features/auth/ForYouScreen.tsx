@@ -11,6 +11,7 @@ import { spacing, useTheme } from '@/ui/theme';
 import { SignInPrompt } from './SignInPrompt';
 import { useForYou } from './useForYou';
 import { useIsLiked, useToggleLike } from './useLike';
+import { useFeedHideSeen, useFeedRefresh } from './useFeedRefresh';
 import { useSession } from './useSession';
 
 /** The endpoint is undocumented: Tumblr may refuse it to third-party apps (403/404). */
@@ -19,7 +20,9 @@ export function isForYouUnavailable(error: unknown): boolean {
 }
 
 function ForYouGallery() {
-  const feed = useForYou();
+  const hideSeen = useFeedHideSeen();
+  const feed = useForYou({ filterItems: hideSeen.filterItems });
+  const { refresh, refreshCount } = useFeedRefresh('forYou', feed, hideSeen);
   const onLike = useToggleLike();
   const isLiked = useIsLiked();
   const viewerBuffer = useSetting('forYouBuffer');
@@ -56,20 +59,33 @@ function ForYouGallery() {
       isFetchingNextPage={feed.isFetchingNextPage}
       hasNextPage={feed.hasNextPage}
       onEndReached={() => void feed.fetchNextPage()}
-      onRefresh={() => void feed.refresh()}
+      onRefresh={refresh}
+      scrollToTopSignal={refreshCount}
       isRefetching={feed.isRefetching}
       onLike={onLike}
       isLiked={isLiked}
       viewerBuffer={viewerBuffer}
       emptyState={
-        <View style={styles.center} testID="for-you-empty">
-          <Text variant="heading" align="center">
-            Nothing for you yet
-          </Text>
-          <Text variant="body" tone="secondary" align="center">
-            Like and follow a few blogs and Tumblr will start recommending posts here.
-          </Text>
-        </View>
+        hideSeen.filterItems ? (
+          <View style={styles.center} testID="for-you-caught-up">
+            <Text variant="heading" align="center">
+              You’re all caught up
+            </Text>
+            <Text variant="body" tone="secondary" align="center">
+              Posts you’ve already seen are hidden. Pull down or tap refresh to check for new ones,
+              or turn this off in Settings.
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.center} testID="for-you-empty">
+            <Text variant="heading" align="center">
+              Nothing for you yet
+            </Text>
+            <Text variant="body" tone="secondary" align="center">
+              Like and follow a few blogs and Tumblr will start recommending posts here.
+            </Text>
+          </View>
+        )
       }
       testID="for-you-gallery"
     />

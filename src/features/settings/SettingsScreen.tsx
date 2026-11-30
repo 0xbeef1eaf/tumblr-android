@@ -30,6 +30,11 @@ const CONFIRM_COPY: Record<StorageAction, { title: string; message: string; labe
     message: 'Your recent searches will be removed from this device.',
     label: 'Clear history',
   },
+  seen: {
+    title: 'Clear seen posts?',
+    message: 'Everything you have scrolled past will count as unseen again.',
+    label: 'Clear',
+  },
 };
 
 function AccountSection() {
@@ -95,6 +100,8 @@ function ContentSection() {
   const setGifsOnCellular = useSettingsStore((s) => s.setAutoplayGifsOnCellular);
   const video = useSettingsStore((s) => s.autoplayVideo);
   const setVideo = useSettingsStore((s) => s.setAutoplayVideo);
+  const hideSeen = useSettingsStore((s) => s.hideSeenPosts);
+  const setHideSeen = useSettingsStore((s) => s.setHideSeenPosts);
   return (
     <SettingsSection title="Content" testID="section-content">
       <SettingsSwitchRow
@@ -116,6 +123,13 @@ function ContentSection() {
         value={video}
         onValueChange={setVideo}
         testID="row-autoplay-video"
+      />
+      <SettingsSwitchRow
+        label="Hide posts you've seen"
+        description="Dashboard and For You skip images and videos you've already scrolled past, including reblogs of them"
+        value={hideSeen}
+        onValueChange={setHideSeen}
+        testID="row-hide-seen"
       />
     </SettingsSection>
   );
@@ -177,6 +191,12 @@ export function SettingsScreen() {
             label="Clear search history"
             onPress={() => storage.request('history')}
             testID="row-clear-history"
+          />
+          <SettingsRow
+            label="Clear seen posts"
+            description="Posts hidden by “Hide posts you've seen” show up again"
+            onPress={() => storage.request('seen')}
+            testID="row-clear-seen"
           />
         </SettingsSection>
         <AboutSection />

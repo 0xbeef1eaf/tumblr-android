@@ -25,6 +25,12 @@ export interface UseGalleryPagingOptions<TPage, TCursor extends Cursor = number>
   minItems?: number;
   /** A page adding fewer new items than this counts as thin (default `MIN_NEW_ITEMS`). */
   minNewItems?: number;
+  /**
+   * Narrows the flattened list (e.g. hide posts already seen). Auto-advance counts only the
+   * items it keeps, so a page it empties still pulls in the next one. Keep it referentially
+   * stable (`useCallback`): a new function re-filters every item.
+   */
+  filterItems?: (items: GalleryItem[]) => GalleryItem[];
 }
 
 /** What is stored in the query cache: the raw page plus its normalised items. */
@@ -109,6 +115,17 @@ export function lastPageNewItems<TPage>(pages: readonly GalleryPage<TPage>[]): n
   return added;
 }
 
+/** Like `lastPageNewItems`, counting only the items `filterItems` keeps. */
+export function lastPageVisibleItems<TPage>(
+  pages: readonly GalleryPage<TPage>[],
+  filterItems: (items: GalleryItem[]) => GalleryItem[],
+): number {
+  if (pages.length === 0) return 0;
+  const all = filterItems(flattenGalleryPages(pages)).length;
+  const before = filterItems(flattenGalleryPages(pages.slice(0, -1))).length;
+  return Math.max(0, all - before);
+}
+
 /** `minItems` for a masonry screen: enough tiles to fill and scroll the grid. */
 export function useGalleryMinItems(): number {
   return useSetting('columns') * MIN_ITEMS_PER_COLUMN;
@@ -125,6 +142,7 @@ export function useGalleryPaging<TPage, TCursor extends Cursor = number>({
   enabled = true,
   minItems = DEFAULT_MIN_ITEMS,
   minNewItems = MIN_NEW_ITEMS,
+  filterItems,
 }: UseGalleryPagingOptions<TPage, TCursor>): GalleryPaging {
   const queryClient = useQueryClient();
   const keyHash = hashKey(queryKey);
@@ -152,7 +170,11 @@ export function useGalleryPaging<TPage, TCursor extends Cursor = number>({
   });
 
   const pages = query.data?.pages;
-  const items = useMemo(() => (pages ? flattenGalleryPages(pages) : EMPTY), [pages]);
+  const items = useMemo(() => {
+    if (!pages) return EMPTY;
+    const flat = flattenGalleryPages(pages);
+    return filterItems ? filterItems(flat) : flat;
+  }, [pages, filterItems]);
 
   const { hasNextPage, isFetchingNextPage, fetchNextPage: fetchNext, refetch: refetchAll } = query;
 
@@ -160,7 +182,10 @@ export function useGalleryPaging<TPage, TCursor extends Cursor = number>({
   // scroll, so onEndReached never fires again: keep fetching while the list is short or the
   // last page was thin, up to MAX_AUTO_PAGES automatic fetches in a row. `hasNextPage` stays
   // honest after the cap, so a manual fetch (onEndReached) still works.
-  const lastNew = useMemo(() => (pages ? lastPageNewItems(pages) : 0), [pages]);
+  const lastNew = useMemo(() => {
+    if (!pages) return 0;
+    return filterItems ? lastPageVisibleItems(pages, filterItems) : lastPageNewItems(pages);
+  }, [pages, filterItems]);
   const autoFetches = useRef(0);
   const wantsMore =
     pages !== undefined &&

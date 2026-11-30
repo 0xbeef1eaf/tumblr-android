@@ -1,6 +1,7 @@
 import { Tabs } from 'expo-router/js-tabs';
 import type { ColorValue } from 'react-native';
 
+import { FeedRefreshButton } from '@/features/auth';
 import { Icon, type IconName } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 
@@ -23,6 +24,14 @@ function tabIcon(name: IconName, focusedName: IconName) {
   return TabIcon;
 }
 
+function DashboardRefresh() {
+  return <FeedRefreshButton feed="dashboard" />;
+}
+
+function ForYouRefresh() {
+  return <FeedRefreshButton feed="forYou" />;
+}
+
 export default function TabsLayout() {
   const { colors } = useTheme();
 
@@ -40,11 +49,19 @@ export default function TabsLayout() {
           always shown; guests see a sign-in prompt there. */}
       <Tabs.Screen
         name="dashboard"
-        options={{ title: 'Dashboard', tabBarIcon: tabIcon('albums-outline', 'albums') }}
+        options={{
+          title: 'Dashboard',
+          tabBarIcon: tabIcon('albums-outline', 'albums'),
+          headerRight: DashboardRefresh,
+        }}
       />
       <Tabs.Screen
         name="for-you"
-        options={{ title: 'For You', tabBarIcon: tabIcon('sparkles-outline', 'sparkles') }}
+        options={{
+          title: 'For You',
+          tabBarIcon: tabIcon('sparkles-outline', 'sparkles'),
+          headerRight: ForYouRefresh,
+        }}
       />
       <Tabs.Screen
         name="notifications"

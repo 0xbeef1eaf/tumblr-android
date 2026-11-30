@@ -33,14 +33,22 @@ export interface OffsetPage {
   signal?: AbortSignal;
 }
 
+export interface GetDashboardParams extends OffsetPage {
+  /** Posts older than this id (paging past the `offset` cap). */
+  before_id?: string;
+  /** Any other paging params Tumblr hands back in `_links.next.query_params`. */
+  [param: string]: string | number | AbortSignal | undefined;
+}
+
 /** `GET /v2/user/dashboard?npf=true&reblog_info=true` (OAuth). */
 export function getDashboard({
-  offset,
   limit = 20,
   signal,
-}: OffsetPage = {}): Promise<DashboardResponse> {
+  ...paging
+}: GetDashboardParams = {}): Promise<DashboardResponse> {
+  const extra = paging as Record<string, string | number | undefined>;
   return apiFetch('/v2/user/dashboard', {
-    query: { npf: true, reblog_info: true, limit, offset },
+    query: { ...extra, npf: true, reblog_info: true, limit },
     auth: 'bearer',
     schema: DashboardResponseSchema,
     signal,

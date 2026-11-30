@@ -1,10 +1,11 @@
 import { Image } from 'expo-image';
 import { useCallback, useState } from 'react';
 
+import { clearSeen } from '@/features/gallery';
 import { useSearchHistoryStore } from '@/features/search';
 import { toast } from '@/ui/primitives';
 
-export type StorageAction = 'cache' | 'history';
+export type StorageAction = 'cache' | 'history' | 'seen';
 
 export interface StorageActions {
   /** The action awaiting confirmation, if any. */
@@ -14,7 +15,7 @@ export interface StorageActions {
   confirm: () => Promise<void>;
 }
 
-/** Confirm-then-run logic for the Storage section (image cache, search history). */
+/** Confirm-then-run logic for the Storage section (image cache, search history, seen posts). */
 export function useStorageActions(): StorageActions {
   const [pending, setPending] = useState<StorageAction | null>(null);
   const clearHistory = useSearchHistoryStore((s) => s.clear);
@@ -34,6 +35,9 @@ export function useStorageActions(): StorageActions {
     } else if (action === 'history') {
       clearHistory();
       toast.success('Search history cleared');
+    } else if (action === 'seen') {
+      clearSeen();
+      toast.success('Seen posts cleared');
     }
   }, [pending, clearHistory]);
 

@@ -14,6 +14,7 @@ import {
   columnWidthPx,
   openBlog,
   openPost,
+  markSeen,
   saveItem,
   shareItem,
   useViewerStore,
@@ -121,6 +122,8 @@ function ViewerContent({ renderLike, onDoubleTap }: ViewerScreenProps) {
       setIndex(position);
       setZoomed(false);
       const state = useViewerStore.getState();
+      const shown = state.items[position];
+      if (shown) markSeen([shown]);
       if (position >= state.items.length - LOAD_MORE_THRESHOLD) state.onLoadMore?.();
     },
     [setIndex],

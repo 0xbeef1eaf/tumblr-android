@@ -1,4 +1,9 @@
-import { FlashList, type ListRenderItemInfo } from '@shopify/flash-list';
+import {
+  FlashList,
+  type FlashListRef,
+  type ListRenderItemInfo,
+  type ViewToken,
+} from '@shopify/flash-list';
 import { router } from 'expo-router';
 import {
   useCallback,
@@ -26,6 +31,7 @@ import {
   type KindFilter,
 } from './layout';
 import { QuickActionsSheet } from './QuickActionsSheet';
+import { markSeen } from './seenStore';
 import { DEFAULT_VIEWER_BUFFER, useViewerReadAhead } from './useViewerReadAhead';
 import { GIF_VIEWABILITY, useVisibleGifs } from './useVisibleGifs';
 import { useViewerStore } from './viewerStore';
@@ -49,6 +55,8 @@ export interface MasonryGalleryProps {
   isLiked?: (item: GalleryItem) => boolean;
   /** Items kept loaded ahead of the one shown in the full-screen viewer. */
   viewerBuffer?: number;
+  /** Changing this scrolls the grid back to the top (e.g. bumped on every refresh). */
+  scrollToTopSignal?: number;
   testID?: string;
 }
 
@@ -73,6 +81,7 @@ export function MasonryGallery({
   onLike,
   isLiked,
   viewerBuffer = DEFAULT_VIEWER_BUFFER,
+  scrollToTopSignal,
   testID = 'masonry-gallery',
 }: MasonryGalleryProps) {
   const { colors } = useTheme();
@@ -83,8 +92,21 @@ export function MasonryGallery({
   const columnWidthPx = toColumnWidthPx(width, columns);
   const source = useId();
   const filtered = useMemo(() => filterByKind(items, kindFilter), [items, kindFilter]);
-  const { animating, onViewableItemsChanged } = useVisibleGifs();
+  const { animating, onViewableItemsChanged: onVisibleGifs } = useVisibleGifs();
+  // Tiles on screen count as seen (Settings → Hide posts you've seen).
+  const onViewableItemsChanged = useCallback(
+    (info: { viewableItems: ViewToken<GalleryItem>[]; changed: ViewToken<GalleryItem>[] }) => {
+      onVisibleGifs(info);
+      markSeen(info.viewableItems.flatMap((t) => (t.isViewable && t.item ? [t.item] : [])));
+    },
+    [onVisibleGifs],
+  );
   const [sheetItem, setSheetItem] = useState<GalleryItem | null>(null);
+  const list = useRef<FlashListRef<GalleryItem>>(null);
+
+  useEffect(() => {
+    if (scrollToTopSignal) list.current?.scrollToOffset({ offset: 0, animated: true });
+  }, [scrollToTopSignal]);
 
   // Latest paging state for the viewer's load-more callback (read only in event handlers).
   const paging = useRef({ hasNextPage, isFetchingNextPage, onEndReached });
@@ -168,6 +190,7 @@ export function MasonryGallery({
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]} testID={testID}>
       <FlashList
+        ref={list}
         data={filtered}
         masonry
         numColumns={columns}
