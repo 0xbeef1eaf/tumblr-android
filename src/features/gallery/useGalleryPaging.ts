@@ -31,12 +31,20 @@ export interface UseGalleryPagingOptions<TPage, TCursor extends Cursor = number>
    * stable (`useCallback`): a new function re-filters every item.
    */
   filterItems?: (items: GalleryItem[]) => GalleryItem[];
+  /**
+   * How long loaded pages count as fresh (react-query `staleTime`; default: the client's).
+   * A stale query refetches every loaded page on remount/reconnect. `Infinity` turns that
+   * off for feeds that decide themselves when to start over (see `reset`).
+   */
+  staleTime?: number;
 }
 
 /** What is stored in the query cache: the raw page plus its normalised items. */
 export interface GalleryPage<TPage> {
   page: TPage;
   items: GalleryItem[];
+  /** When this page was fetched (ms epoch); missing on pages cached by older versions. */
+  fetchedAt?: number;
 }
 
 export interface GalleryPaging {
@@ -54,6 +62,10 @@ export interface GalleryPaging {
    * personalised feed starts over with fresh content (old page-1 items stay visible meanwhile).
    */
   refresh: () => Promise<unknown>;
+  /** Full refresh: drops every cached page (the list empties) and loads page one again. */
+  reset: () => Promise<unknown>;
+  /** When page one was last fetched (0 if unknown); `undefined` while nothing is loaded. */
+  refreshedAt: number | undefined;
   isRefetching: boolean;
   error: Error | null;
 }
@@ -143,6 +155,7 @@ export function useGalleryPaging<TPage, TCursor extends Cursor = number>({
   minItems = DEFAULT_MIN_ITEMS,
   minNewItems = MIN_NEW_ITEMS,
   filterItems,
+  staleTime,
 }: UseGalleryPagingOptions<TPage, TCursor>): GalleryPaging {
   const queryClient = useQueryClient();
   const keyHash = hashKey(queryKey);
@@ -158,12 +171,13 @@ export function useGalleryPaging<TPage, TCursor extends Cursor = number>({
   >({
     queryKey,
     enabled,
+    ...(staleTime === undefined ? {} : { staleTime }),
     initialPageParam: undefined,
     // Normalise once at fetch time so renders only flatten (and the cache stays JSON).
     queryFn: async ({ pageParam, signal }) => {
       // Cast: QueryFunctionContext's conditional type cannot resolve for a generic param.
       const page = await fetchPage(pageParam as TCursor | undefined, signal);
-      return { page, items: getItems(page) };
+      return { page, items: getItems(page), fetchedAt: Date.now() };
     },
     getNextPageParam: (_last, allPages, _lastParam, allParams) =>
       nextGalleryCursor(allPages, allParams, getNextCursor),
@@ -212,6 +226,12 @@ export function useGalleryPaging<TPage, TCursor extends Cursor = number>({
     );
     return refetchAll();
   }, [queryClient, stableKey, refetchAll]);
+  const reset = useCallback((): Promise<unknown> => {
+    autoFetches.current = 0;
+    return queryClient.resetQueries({ queryKey: stableKey, exact: true });
+  }, [queryClient, stableKey]);
+  const first = pages?.[0];
+  const refreshedAt = first === undefined ? undefined : (first.fetchedAt ?? 0);
 
   return {
     items,
@@ -221,6 +241,8 @@ export function useGalleryPaging<TPage, TCursor extends Cursor = number>({
     fetchNextPage,
     refetch,
     refresh,
+    reset,
+    refreshedAt,
     isRefetching: query.isRefetching && !isFetchingNextPage,
     error: query.error,
   };

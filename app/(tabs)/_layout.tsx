@@ -1,9 +1,11 @@
 import { Tabs } from 'expo-router/js-tabs';
 import type { ColorValue } from 'react-native';
 
-import { FeedRefreshButton } from '@/features/auth';
+import { FeedRefreshButton, feedTabListeners } from '@/features/auth';
 import { Icon, type IconName } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
+
+const forYouListeners = feedTabListeners('forYou');
 
 /** Cold start lands on Dashboard; `index` (Explore) stays routable at `/`. */
 export const unstable_settings = { initialRouteName: 'dashboard' };
@@ -62,6 +64,7 @@ export default function TabsLayout() {
           tabBarIcon: tabIcon('sparkles-outline', 'sparkles'),
           headerRight: ForYouRefresh,
         }}
+        listeners={forYouListeners}
       />
       <Tabs.Screen
         name="notifications"

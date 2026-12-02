@@ -1,10 +1,14 @@
 import { getForYou } from '@/api/endpoints/user';
 import type { ForYouPage } from '@/api/schemas/user';
 import { normalizePosts } from '@/domain/galleryItem';
+import { MINUTE } from '@/lib/queryClient';
 import { useGalleryMinItems, useGalleryPaging, type GalleryItem } from '@/features/gallery';
 
 import { useAuthStore } from './authStore';
 import type { GalleryFeed } from './feed';
+
+/** Coming back to For You after this long drops the old posts and loads fresh ones. */
+export const FOR_YOU_RESET_AFTER = 15 * MINUTE;
 
 /** The endpoint takes `limit`; if Tumblr caps it lower, pages are just shorter. */
 const PAGE_SIZE = 40;
@@ -37,5 +41,8 @@ export function useForYou({ filterItems }: UseForYouOptions = {}): GalleryFeed {
     enabled: signedIn,
     minItems,
     filterItems,
+    // Never refetch the loaded pages behind the user's back (stale cursors mix old and new
+    // posts): the screen starts over itself once the feed is old (FOR_YOU_RESET_AFTER).
+    staleTime: Infinity,
   });
 }
