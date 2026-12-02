@@ -9,7 +9,7 @@ import { Text } from '@/ui/primitives';
 import { spacing, useTheme } from '@/ui/theme';
 
 import { SignInPrompt } from './SignInPrompt';
-import { useForYou } from './useForYou';
+import { FOR_YOU_RESET_AFTER, useForYou } from './useForYou';
 import { useIsLiked, useToggleLike } from './useLike';
 import { useFeedHideSeen, useFeedRefresh } from './useFeedRefresh';
 import { useSession } from './useSession';
@@ -22,7 +22,9 @@ export function isForYouUnavailable(error: unknown): boolean {
 function ForYouGallery() {
   const hideSeen = useFeedHideSeen();
   const feed = useForYou({ filterItems: hideSeen.filterItems });
-  const { refresh, refreshCount } = useFeedRefresh('forYou', feed, hideSeen);
+  const { refresh, refreshCount } = useFeedRefresh('forYou', feed, hideSeen, {
+    resetAfter: FOR_YOU_RESET_AFTER,
+  });
   const onLike = useToggleLike();
   const isLiked = useIsLiked();
   const viewerBuffer = useSetting('forYouBuffer');

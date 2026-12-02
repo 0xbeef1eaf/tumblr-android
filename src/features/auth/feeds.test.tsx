@@ -1,13 +1,16 @@
-import { renderHook, waitFor } from '@testing-library/react-native';
+import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { http, HttpResponse } from 'msw';
 
 import { setTokenProvider } from '@/api/client';
+import { useHideSeen } from '@/features/gallery';
+import { MINUTE } from '@/lib/queryClient';
 import { API, fixtures, server } from '@/test/msw';
 
 import { createWrapper, makeTestItem, resetAuthState, signInForTest } from './auth.testutil';
 import { useBookmarksStore } from './bookmarksStore';
 import { DASHBOARD_OFFSET_CAP, dashboardNextCursor, useDashboard } from './useDashboard';
-import { forYouNextCursor, useForYou } from './useForYou';
+import { isFeedStale, markFeedVisit, useFeedRefresh } from './useFeedRefresh';
+import { FOR_YOU_RESET_AFTER, forYouNextCursor, useForYou } from './useForYou';
 import { useLikes } from './useLikes';
 
 beforeEach(() => resetAuthState());
@@ -193,5 +196,60 @@ describe('forYouNextCursor', () => {
     expect(forYouNextCursor({ posts: [], elementCount: 3, nextCursor: 'c' })).toBe('c');
     expect(forYouNextCursor({ posts: [], elementCount: 0, nextCursor: 'c' })).toBeUndefined();
     expect(forYouNextCursor({ posts: [], elementCount: 3 })).toBeUndefined();
+  });
+});
+
+describe('For You full refresh on visit', () => {
+  function useForYouTab() {
+    const hideSeen = useHideSeen(false);
+    const feed = useForYou();
+    const { refreshCount } = useFeedRefresh('forYou', feed, hideSeen, {
+      resetAfter: FOR_YOU_RESET_AFTER,
+    });
+    return { feed, refreshCount };
+  }
+
+  async function loadedTab() {
+    signInForTest();
+    server.use(http.get(`${API}/v2/tabs/for_you`, () => HttpResponse.json(fixtures.forYou)));
+    const queries = recordQueries('/v2/tabs/for_you');
+    const rendered = await renderHook(() => useForYouTab(), { wrapper: createWrapper() });
+    await waitFor(() => expect(rendered.result.current.feed.items.length).toBeGreaterThan(0));
+    await waitFor(() => expect(rendered.result.current.feed.isFetchingNextPage).toBe(false));
+    return { ...rendered, queries };
+  }
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('does not refetch or reset a feed refreshed less than 15 minutes ago', async () => {
+    const { result, queries } = await loadedTab();
+    const requests = queries.length;
+    const now = Date.now();
+    jest.spyOn(Date, 'now').mockReturnValue(now + FOR_YOU_RESET_AFTER - MINUTE);
+    await act(() => markFeedVisit('forYou'));
+    expect(queries).toHaveLength(requests);
+    expect(result.current.refreshCount).toBe(0);
+    expect(result.current.feed.items.length).toBeGreaterThan(0);
+  });
+
+  it('drops the old posts and starts over from page one when older than 15 minutes', async () => {
+    const { result, queries } = await loadedTab();
+    const before = queries.length;
+    const firstFetch = result.current.feed.refreshedAt ?? 0;
+    jest.spyOn(Date, 'now').mockReturnValue(firstFetch + FOR_YOU_RESET_AFTER + 1);
+    await act(() => markFeedVisit('forYou'));
+    await waitFor(() => expect(queries.length).toBeGreaterThan(before));
+    expect(queries[before]?.cursor).toBeUndefined();
+    await waitFor(() => expect(result.current.feed.items.length).toBeGreaterThan(0));
+    expect(result.current.feed.refreshedAt).toBe(firstFetch + FOR_YOU_RESET_AFTER + 1);
+  });
+});
+
+describe('isFeedStale', () => {
+  it('is stale only when loaded and older than the max age', () => {
+    expect(isFeedStale(undefined, 10, 100)).toBe(false);
+    expect(isFeedStale(90, 10, 100)).toBe(false);
+    expect(isFeedStale(89, 10, 100)).toBe(true);
+    expect(isFeedStale(0, 10, 100)).toBe(true);
   });
 });
