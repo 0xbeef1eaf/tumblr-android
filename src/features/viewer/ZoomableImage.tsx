@@ -51,6 +51,14 @@ export interface ZoomableImageProps {
 export const TAP_SLOP = 10;
 
 /**
+ * How far apart (dp) the two taps of a double tap may land. RNGH measures `maxDistance`
+ * from where the first tap went down, across both taps, so `TAP_SLOP` there failed every
+ * double tap whose second tap landed a finger-width away — and the exclusive single tap then
+ * toggled the chrome instead of liking. Android's own double-tap slop is 100dp.
+ */
+export const DOUBLE_TAP_SLOP = 60;
+
+/**
  * Pinch (1–4×, anchored at the focal point), pan while zoomed (bounds-clamped),
  * double tap → `onDoubleTap`, single tap → `onSingleTap` (DESIGN §3.7).
  */
@@ -164,7 +172,7 @@ function ZoomableImageImpl({
 
   const doubleTap = useTapGesture({
     numberOfTaps: 2,
-    maxDistance: TAP_SLOP,
+    maxDistance: DOUBLE_TAP_SLOP,
     enabled: onDoubleTap !== undefined,
     onActivate: () => {
       'worklet';
