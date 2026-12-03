@@ -24,6 +24,8 @@ export interface Settings {
   forYouBuffer: FeedBuffer;
   /** Dashboard and For You skip media already on screen before (reblogs included). */
   hideSeenPosts: boolean;
+  /** For You mixes in posts ranked on this device from your likes (`localPicks`). */
+  forYouLocalPicks: boolean;
 }
 
 export interface SettingsState extends Settings {
@@ -35,6 +37,7 @@ export interface SettingsState extends Settings {
   setDashboardBuffer: (value: FeedBuffer) => void;
   setForYouBuffer: (value: FeedBuffer) => void;
   setHideSeenPosts: (value: boolean) => void;
+  setForYouLocalPicks: (value: boolean) => void;
   reset: () => void;
 }
 
@@ -55,6 +58,7 @@ export function defaultSettings(windowWidth = Dimensions.get('window').width): S
     dashboardBuffer: 20,
     forYouBuffer: 40,
     hideSeenPosts: false,
+    forYouLocalPicks: true,
   };
 }
 
@@ -68,6 +72,7 @@ function pickSettings(state: Settings): Settings {
     dashboardBuffer: state.dashboardBuffer,
     forYouBuffer: state.forYouBuffer,
     hideSeenPosts: state.hideSeenPosts,
+    forYouLocalPicks: state.forYouLocalPicks,
   };
 }
 
@@ -83,6 +88,7 @@ export const useSettingsStore = create<SettingsState>()(
       setDashboardBuffer: (dashboardBuffer) => set({ dashboardBuffer }),
       setForYouBuffer: (forYouBuffer) => set({ forYouBuffer }),
       setHideSeenPosts: (hideSeenPosts) => set({ hideSeenPosts }),
+      setForYouLocalPicks: (forYouLocalPicks) => set({ forYouLocalPicks }),
       reset: () => set(defaultSettings()),
     }),
     {

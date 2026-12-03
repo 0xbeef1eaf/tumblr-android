@@ -32,7 +32,13 @@ Source: https://github.com/tumblr/docs (api.md, npf-spec.md), checked 2026-10-31
 | Reblog | `POST /v2/blog/{myblog}/posts` body `{parent_tumblelog_uuid, parent_post_id, reblog_key, content?, tags?}` → 201 | OAuth |
 | Notifications | `GET /v2/blog/{myblog}/notifications?before=&types[]=` → `notifications[]` (`id`, `type`, `timestamp`, `unread`, `from_tumblelog_*`, `target_post_id`, `target_tumblelog_name`, `target_media_url`, `added_text`, `reply_text`, …), `_links.next.query_params.before`; `myblog` must be the user's own (primary) blog; documented `types[]`: `like`, `reply`, `follow`, `mention_in_reply`, `mention_in_post`, `reblog_naked`, `reblog_with_content`, `ask`, `answered_ask`, `new_group_blog_member`, `post_attribution`, `post_flagged`, `post_appeal_accepted`, `post_appeal_rejected`, `what_you_missed`, `conversational_note`; unknown `type`s are kept and shown generically | OAuth |
 
-Not available: full-text post search, following tags. Search is therefore tag
+Not available: full-text post search, following tags, Explore recommendations. Checked
+2026-12-03 with a user token from a third-party app: `/v2/explore/recommended` (what
+tumblr.com/explore/recommended-for-you shows), `/v2/explore/recommended/tags`, `/blogs`,
+`/v2/explore/trending` and `/v2/explore/posts/{type}` answer 404 exactly like an unknown
+path, on `api.tumblr.com` and `www.tumblr.com/api`; `/v2/radar/timeline` answers 401 and
+`/v2/tabs` 403. Only `/v2/tabs/for_you` (tumblr.com/dashboard/stuff_for_you) works. The For
+You local picks (ARCHITECTURE §4.1) fill the gap with the endpoints above. Search is therefore tag
 search plus direct blog lookup.
 
 ## OAuth2

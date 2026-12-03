@@ -88,10 +88,15 @@ root URL to `/dashboard`); Explore stays at `/`.
 ### 3.2b For You (`/for-you`, auth)
 - Masonry gallery of Tumblr's recommended posts from `GET /v2/tabs/for_you` — not in the
   public API docs (Tumblr's own clients use it), so it may stop working (API.md).
+- **Local picks** (Settings → Content → Local picks in For You, default on): up to 10 posts
+  per page ranked on the device from the user's likes (ARCHITECTURE §4.1), spread evenly
+  through Tumblr's posts. Their tiles look the same as Tumblr's.
 - Pull to refresh; infinite scroll with the opaque `cursor` from `_links.next`.
 - Heart / long-press like as on Dashboard.
-- Guests: sign-in prompt. 403/404 from Tumblr: "Tumblr doesn't offer this feed to
-  third-party apps right now" with a "Go to Dashboard" button. Other errors: retry message.
+- Guests: sign-in prompt. 403/404 from Tumblr: with local picks on, the feed carries on with
+  local picks alone; with them off, "Tumblr doesn't offer this feed to third-party apps right
+  now" (plus a pointer to the setting) with a "Go to Dashboard" button. Other errors: retry
+  message.
 
 ### 3.2c Notifications (`/notifications`, auth)
 - List of activity on the signed-in user's primary blog from
@@ -210,7 +215,8 @@ root URL to `/dashboard`); Explore stays at `/`.
   and API calls.
 - Content: Safe mode (blur items whose post is flagged by Tumblr or whose
   blog `is_adult`/`is_nsfw`; default on), autoplay GIFs on cellular (default on),
-  autoplay video (default off).
+  autoplay video (default off), hide posts you've seen (default off), local picks in For You
+  (default on; §3.2b).
 - Storage: image cache size, "Clear cache", "Clear search history".
 - About: version, licences, link to Tumblr API terms.
 

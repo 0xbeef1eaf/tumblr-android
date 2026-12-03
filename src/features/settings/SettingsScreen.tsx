@@ -102,6 +102,8 @@ function ContentSection() {
   const setVideo = useSettingsStore((s) => s.setAutoplayVideo);
   const hideSeen = useSettingsStore((s) => s.hideSeenPosts);
   const setHideSeen = useSettingsStore((s) => s.setHideSeenPosts);
+  const localPicks = useSettingsStore((s) => s.forYouLocalPicks);
+  const setLocalPicks = useSettingsStore((s) => s.setForYouLocalPicks);
   return (
     <SettingsSection title="Content" testID="section-content">
       <SettingsSwitchRow
@@ -130,6 +132,13 @@ function ContentSection() {
         value={hideSeen}
         onValueChange={setHideSeen}
         testID="row-hide-seen"
+      />
+      <SettingsSwitchRow
+        label="Local picks in For You"
+        description="Mix in posts this device picks from the blogs and tags you like. Uses more API calls"
+        value={localPicks}
+        onValueChange={setLocalPicks}
+        testID="row-for-you-local-picks"
       />
     </SettingsSection>
   );

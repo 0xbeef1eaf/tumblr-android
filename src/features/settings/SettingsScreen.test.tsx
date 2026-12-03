@@ -49,6 +49,8 @@ describe('SettingsScreen', () => {
       ['Safe mode', 'safeMode', false],
       ['Autoplay GIFs on cellular', 'autoplayGifsOnCellular', false],
       ['Autoplay video', 'autoplayVideo', true],
+      ["Hide posts you've seen", 'hideSeenPosts', true],
+      ['Local picks in For You', 'forYouLocalPicks', false],
     ];
     for (const [label, key, next] of toggles) {
       await fireEvent(screen.getByLabelText(label), 'valueChange', next);
