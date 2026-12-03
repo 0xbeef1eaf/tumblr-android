@@ -23,6 +23,26 @@ describe('viewerStore', () => {
     expect(useViewerStore.getState().onLoadMore).toBeUndefined();
   });
 
+  it('records the item it closed on for the gallery that opened it', () => {
+    const items = makeItems(5);
+    useViewerStore.getState().open(items, 1, { source: 'g1' });
+    useViewerStore.getState().setIndex(3);
+    useViewerStore.getState().close();
+    expect(useViewerStore.getState().returnTo).toEqual({ source: 'g1', itemId: items[3]!.id });
+    // A second close (screen unmount after a dismiss) keeps it; consuming or reopening clears it.
+    useViewerStore.getState().close();
+    expect(useViewerStore.getState().returnTo).not.toBeNull();
+    useViewerStore.getState().clearReturn();
+    expect(useViewerStore.getState().returnTo).toBeNull();
+    useViewerStore.getState().open(items, 0, { source: 'g1' });
+    useViewerStore.getState().close();
+    useViewerStore.getState().open(items, 0);
+    expect(useViewerStore.getState().returnTo).toBeNull();
+    // Without a source (e.g. a post's own media) there is nothing to return to.
+    useViewerStore.getState().close();
+    expect(useViewerStore.getState().returnTo).toBeNull();
+  });
+
   it('clamps the start index and ignores empty lists', () => {
     useViewerStore.getState().open([], 0);
     expect(useViewerStore.getState().isOpen).toBe(false);

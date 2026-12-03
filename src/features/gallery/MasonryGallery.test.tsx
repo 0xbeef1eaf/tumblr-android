@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { Text } from 'react-native';
 
@@ -47,6 +47,7 @@ function props(overrides: Partial<MasonryGalleryProps> = {}): MasonryGalleryProp
 describe('MasonryGallery', () => {
   beforeEach(() => {
     useViewerStore.getState().close();
+    useViewerStore.getState().clearReturn();
     useSettingsStore.getState().reset();
     useSettingsStore.getState().setColumns(2);
   });
@@ -125,6 +126,27 @@ describe('MasonryGallery', () => {
     expect(onEndReached).toHaveBeenCalledTimes(2); // 91 ahead
     await act(async () => useViewerStore.getState().setIndex(25)); // 67 ahead
     expect(onEndReached).toHaveBeenCalledTimes(3);
+  });
+
+  it('scrolls back to the item the viewer closed on when it is off screen', async () => {
+    const items = makeItems(400);
+    await render(<MasonryGallery {...props({ items })} />);
+    expect(screen.queryByTestId('tile-p350:0')).toBeNull();
+    await fireEvent.press(screen.getByTestId('tile-p1:0'));
+    await act(async () => useViewerStore.getState().setIndex(350));
+    // e.g. the viewer's "Open post" (notes) leaves the modal; going back lands on that post.
+    await act(async () => useViewerStore.getState().close());
+    await waitFor(() => expect(screen.getByTestId('tile-p350:0')).toBeTruthy());
+    expect(useViewerStore.getState().returnTo).toBeNull();
+  });
+
+  it('leaves the grid alone when the viewer closes on an item already on screen', async () => {
+    const items = makeItems(400);
+    await render(<MasonryGallery {...props({ items })} />);
+    await fireEvent.press(screen.getByTestId('tile-p1:0'));
+    await act(async () => useViewerStore.getState().close());
+    expect(screen.getByTestId('tile-p0:0')).toBeTruthy();
+    expect(useViewerStore.getState().returnTo).toBeNull();
   });
 
   it('does not read ahead with the viewer closed or at the end of the feed', async () => {
