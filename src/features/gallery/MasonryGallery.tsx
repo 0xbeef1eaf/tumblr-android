@@ -93,11 +93,15 @@ export function MasonryGallery({
   const source = useId();
   const filtered = useMemo(() => filterByKind(items, kindFilter), [items, kindFilter]);
   const { animating, onViewableItemsChanged: onVisibleGifs } = useVisibleGifs();
+  // Ids of the tiles on screen, so a closing viewer only scrolls when its item is off screen.
+  const visibleIds = useRef<ReadonlySet<string>>(new Set());
   // Tiles on screen count as seen (Settings → Hide posts you've seen).
   const onViewableItemsChanged = useCallback(
     (info: { viewableItems: ViewToken<GalleryItem>[]; changed: ViewToken<GalleryItem>[] }) => {
       onVisibleGifs(info);
-      markSeen(info.viewableItems.flatMap((t) => (t.isViewable && t.item ? [t.item] : [])));
+      const visible = info.viewableItems.flatMap((t) => (t.isViewable && t.item ? [t.item] : []));
+      visibleIds.current = new Set(visible.map((item) => item.id));
+      markSeen(visible);
     },
     [onVisibleGifs],
   );
@@ -123,6 +127,18 @@ export function MasonryGallery({
   useEffect(() => {
     useViewerStore.getState().syncItems(source, filtered);
   }, [filtered, source]);
+
+  // When a viewer opened here closes (dismissed, or left for a post, blog or its notes),
+  // bring the item it last showed into view so going back lands on it.
+  const returnTo = useViewerStore((s) => (s.returnTo?.source === source ? s.returnTo : null));
+  useEffect(() => {
+    if (!returnTo) return;
+    useViewerStore.getState().clearReturn();
+    if (visibleIds.current.has(returnTo.itemId)) return;
+    const index = filtered.findIndex((item) => item.id === returnTo.itemId);
+    if (index < 0) return;
+    void list.current?.scrollToIndex({ index, animated: false, viewPosition: 0.5 });
+  }, [returnTo, filtered]);
 
   // While that viewer is open, keep `viewerBuffer` items loaded ahead of the current one.
   useViewerReadAhead({

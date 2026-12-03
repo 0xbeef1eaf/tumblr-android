@@ -9,14 +9,23 @@ export interface OpenViewerOptions {
   onLoadMore?: () => void;
 }
 
+/** The item a gallery-opened viewer showed when it closed, so that gallery can scroll to it. */
+export interface ViewerReturn {
+  source: string;
+  itemId: string;
+}
+
 export interface ViewerState {
   items: GalleryItem[];
   index: number;
   isOpen: boolean;
   source?: string;
   onLoadMore?: () => void;
+  /** Set by `close` when the viewer came from a gallery; that gallery calls `clearReturn`. */
+  returnTo: ViewerReturn | null;
   open: (items: GalleryItem[], index: number, options?: OpenViewerOptions) => void;
   close: () => void;
+  clearReturn: () => void;
   setIndex: (index: number) => void;
   /** Replace `items` (e.g. a new page arrived) when the viewer is open for `source`. */
   syncItems: (source: string, items: GalleryItem[]) => void;
@@ -41,6 +50,7 @@ const closed = {
  */
 export const useViewerStore = create<ViewerState>()((set, get) => ({
   ...closed,
+  returnTo: null,
   open: (items, index, options = {}) => {
     if (items.length === 0) return;
     set({
@@ -49,9 +59,17 @@ export const useViewerStore = create<ViewerState>()((set, get) => ({
       isOpen: true,
       source: options.source,
       onLoadMore: options.onLoadMore,
+      returnTo: null,
     });
   },
-  close: () => set(closed),
+  close: () => {
+    const { isOpen, source, items, index } = get();
+    // Closing an already-closed viewer keeps any pending return.
+    if (!isOpen) return set(closed);
+    const itemId = items[index]?.id;
+    set({ ...closed, returnTo: source && itemId ? { source, itemId } : null });
+  },
+  clearReturn: () => set({ returnTo: null }),
   setIndex: (index) => set((state) => ({ index: clampIndex(index, state.items.length) })),
   syncItems: (source, items) => {
     const state = get();
