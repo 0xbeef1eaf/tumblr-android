@@ -24,16 +24,17 @@ import { HOUR } from '@/lib/queryClient';
  * `domain/recommend.ts`. Everything goes through the query cache under the memory-only
  * `recs` root, keyed by user, so a scroll or a remount re-reads instead of refetching.
  *
- * Budget (ARCHITECTURE §6): the profile costs ≤ 9 calls per 6 h (likes, following, one
- * Dashboard page unless cached); each round ≤ `BLOGS_PER_ROUND` blog pages + 1 tag search,
- * cached 6 h. A For You page reads at most `MAX_ROUNDS_PER_PAGE` new rounds.
+ * Budget (ARCHITECTURE §6): the profile costs `likesHistory / 20` like pages + ≤ 6 calls per
+ * 6 h (following, one Dashboard page unless cached); each round ≤ `BLOGS_PER_ROUND` blog
+ * pages + 1 tag search, cached 6 h. A For You page reads at most `MAX_ROUNDS_PER_PAGE` new
+ * rounds.
  */
 
 const logger = createLogger('localPicks');
 
 const PAGE_SIZE = 20;
-/** Recent likes read for the profile (pages of 20). */
-export const LIKES_PAGES = 3;
+/** Recent likes read for the profile when the user does not say (Settings → Likes to learn from). */
+export const DEFAULT_LIKES_HISTORY = 200;
 /** Followed blogs read to exclude them (pages of 20). */
 export const FOLLOWING_PAGES = 5;
 /** Candidate blogs whose latest posts one round reads. */
@@ -48,13 +49,17 @@ export const LOCAL_PER_PAGE = 10;
 export const MAX_ROUNDS_PER_PAGE = 2;
 export const RECS_STALE_MS = 6 * HOUR;
 
-export const recsProfileKey = (user: string) => ['recs', user, 'profile'] as const;
-export const recsRoundKey = (user: string, round: number) =>
-  ['recs', user, 'round', round] as const;
+/** Keyed by the like history too: a deeper history is a different profile, so new rounds. */
+export const recsProfileKey = (user: string, likes = DEFAULT_LIKES_HISTORY) =>
+  ['recs', user, 'profile', likes] as const;
+export const recsRoundKey = (user: string, round: number, likes = DEFAULT_LIKES_HISTORY) =>
+  ['recs', user, 'round', likes, round] as const;
 
 export interface LocalPicksUser {
   name: string;
   primaryBlog?: string;
+  /** How many of the most recent likes the profile reads (default `DEFAULT_LIKES_HISTORY`). */
+  likesHistory?: number;
 }
 
 /** Where the next local picks start: post `offset` within ranked round `round`. */
@@ -63,17 +68,18 @@ export interface LocalCursor {
   offset: number;
 }
 
-async function readLikes(signal?: AbortSignal): Promise<Post[]> {
+/** The `limit` most recent likes, newest first, paged by `before` (works past offset 1000). */
+async function readLikes(limit: number, signal?: AbortSignal): Promise<Post[]> {
   const posts: Post[] = [];
   let before: number | undefined;
-  for (let page = 0; page < LIKES_PAGES; page++) {
+  while (posts.length < limit) {
     const response = await getLikes({ before, limit: PAGE_SIZE, signal });
     posts.push(...response.liked_posts);
     const last = response.liked_posts.at(-1)?.liked_timestamp;
     if (response.liked_posts.length < PAGE_SIZE || last === undefined) break;
     before = last;
   }
-  return posts;
+  return posts.slice(0, limit);
 }
 
 async function readFollowed(signal?: AbortSignal): Promise<string[]> {
@@ -106,17 +112,19 @@ async function attempt<T>(label: string, task: () => Promise<T>): Promise<T | un
   }
 }
 
+const likesOf = (user: LocalPicksUser): number => user.likesHistory ?? DEFAULT_LIKES_HISTORY;
+
 /**
  * The user's interest profile (cached `RECS_STALE_MS`). One source failing leaves it partial;
  * all of them failing (offline, signed out) throws, so nothing empty is cached for 6 h.
  */
 export function fetchProfile(client: QueryClient, user: LocalPicksUser): Promise<InterestProfile> {
   return client.fetchQuery({
-    queryKey: recsProfileKey(user.name),
+    queryKey: recsProfileKey(user.name, likesOf(user)),
     staleTime: RECS_STALE_MS,
     queryFn: async ({ signal }) => {
       const [likes, followed, dashboard] = await Promise.all([
-        attempt('likes', () => readLikes(signal)),
+        attempt('likes', () => readLikes(likesOf(user), signal)),
         attempt('following', () => readFollowed(signal)),
         attempt('dashboard', () => readDashboard(client, signal)),
       ]);
@@ -157,7 +165,7 @@ export function fetchRound(
   round: number,
 ): Promise<Post[]> {
   return client.fetchQuery({
-    queryKey: recsRoundKey(user.name, round),
+    queryKey: recsRoundKey(user.name, round, likesOf(user)),
     staleTime: RECS_STALE_MS,
     queryFn: async ({ signal }) => {
       const blogs = rankCandidateBlogs(profile).slice(
@@ -179,7 +187,9 @@ export function fetchRound(
       ]);
       const skipRoots = new Set<string>();
       for (let earlier = 0; earlier < round; earlier++) {
-        for (const post of client.getQueryData<Post[]>(recsRoundKey(user.name, earlier)) ?? []) {
+        for (const post of client.getQueryData<Post[]>(
+          recsRoundKey(user.name, earlier, likesOf(user)),
+        ) ?? []) {
           skipRoots.add(rootPostId(post));
         }
       }

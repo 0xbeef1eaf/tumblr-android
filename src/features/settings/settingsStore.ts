@@ -11,6 +11,10 @@ export type GridColumns = 2 | 3;
 export const FEED_BUFFER_OPTIONS = [10, 20, 40, 80] as const;
 export type FeedBuffer = (typeof FEED_BUFFER_OPTIONS)[number];
 
+/** How many of your most recent likes the For You local picks learn from. */
+export const LIKES_HISTORY_OPTIONS = [60, 200, 500, 1000] as const;
+export type LikesHistory = (typeof LIKES_HISTORY_OPTIONS)[number];
+
 export interface Settings {
   columns: GridColumns;
   showBlogName: boolean;
@@ -26,6 +30,8 @@ export interface Settings {
   hideSeenPosts: boolean;
   /** For You mixes in posts ranked on this device from your likes (`localPicks`). */
   forYouLocalPicks: boolean;
+  /** Likes read for the local picks' taste profile (≈ 1 API call per 20, every 6 h). */
+  forYouLikesHistory: LikesHistory;
 }
 
 export interface SettingsState extends Settings {
@@ -38,6 +44,7 @@ export interface SettingsState extends Settings {
   setForYouBuffer: (value: FeedBuffer) => void;
   setHideSeenPosts: (value: boolean) => void;
   setForYouLocalPicks: (value: boolean) => void;
+  setForYouLikesHistory: (value: LikesHistory) => void;
   reset: () => void;
 }
 
@@ -59,6 +66,7 @@ export function defaultSettings(windowWidth = Dimensions.get('window').width): S
     forYouBuffer: 40,
     hideSeenPosts: false,
     forYouLocalPicks: true,
+    forYouLikesHistory: 200,
   };
 }
 
@@ -73,6 +81,7 @@ function pickSettings(state: Settings): Settings {
     forYouBuffer: state.forYouBuffer,
     hideSeenPosts: state.hideSeenPosts,
     forYouLocalPicks: state.forYouLocalPicks,
+    forYouLikesHistory: state.forYouLikesHistory,
   };
 }
 
@@ -89,6 +98,7 @@ export const useSettingsStore = create<SettingsState>()(
       setForYouBuffer: (forYouBuffer) => set({ forYouBuffer }),
       setHideSeenPosts: (hideSeenPosts) => set({ hideSeenPosts }),
       setForYouLocalPicks: (forYouLocalPicks) => set({ forYouLocalPicks }),
+      setForYouLikesHistory: (forYouLikesHistory) => set({ forYouLikesHistory }),
       reset: () => set(defaultSettings()),
     }),
     {

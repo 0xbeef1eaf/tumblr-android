@@ -5,7 +5,14 @@ import { API, forbidden, server } from '@/test/msw';
 import { createTestQueryClient } from '@/test/render';
 
 import { resetAuthState, signInForTest } from './auth.testutil';
-import { fetchProfile, fetchRound, recsRoundKey, roundCount, takeLocalPicks } from './localPicks';
+import {
+  fetchProfile,
+  fetchRound,
+  recsProfileKey,
+  recsRoundKey,
+  roundCount,
+  takeLocalPicks,
+} from './localPicks';
 import { imagePost, serveLocalPicks } from './localPicks.testutil';
 import {
   decodeForYouCursor,
@@ -47,6 +54,40 @@ describe('fetchProfile', () => {
     expect(paths).toHaveLength(calls);
   });
 
+  it('reads as many past likes as the like history asks, paging back by liked_timestamp', async () => {
+    serveLocalPicks();
+    const likesQueries: Record<string, string>[] = [];
+    server.events.on('request:start', ({ request }) => {
+      const url = new URL(request.url);
+      if (url.pathname === '/v2/user/likes')
+        likesQueries.push(Object.fromEntries(url.searchParams));
+    });
+    // 20 likes per page, each older than the last; every page tags its posts by page number.
+    server.use(
+      http.get(`${API}/v2/user/likes`, ({ request }) => {
+        const before = Number(new URL(request.url).searchParams.get('before') ?? 10_000);
+        const liked_posts = Array.from({ length: 20 }, (_, i) => ({
+          ...imagePost(`${before - i - 1}`, `old${before}`, { tags: [`page${before}`] }),
+          liked: true,
+          liked_timestamp: before - i - 1,
+        }));
+        return HttpResponse.json({
+          meta: { status: 200, msg: 'OK' },
+          response: { liked_posts, liked_count: 1000 },
+        });
+      }),
+    );
+    const client = createTestQueryClient();
+    const profile = await fetchProfile(client, { ...USER, likesHistory: 50 });
+    expect(likesQueries.map((q) => q.before)).toEqual([undefined, '9980', '9960']);
+    // 50 likes: two full pages and half of the third.
+    expect(Object.keys(profile.tags).sort()).toEqual(['page10000', 'page9960', 'page9980']);
+    expect(profile.tags.page9960).toBe(0.5);
+    // A different history depth is a different profile.
+    expect(client.getQueryData(recsProfileKey(USER.name, 50))).toBe(profile);
+    expect(client.getQueryData(recsProfileKey(USER.name))).toBeUndefined();
+  });
+
   it('reads the Dashboard tab’s cached pages instead of fetching one', async () => {
     serveLocalPicks();
     const client = createTestQueryClient();
@@ -81,7 +122,7 @@ describe('fetchProfile', () => {
     );
     const client = createTestQueryClient();
     await expect(fetchProfile(client, USER)).rejects.toThrow();
-    expect(client.getQueryData(['recs', USER.name, 'profile'])).toBeUndefined();
+    expect(client.getQueryData(recsProfileKey(USER.name))).toBeUndefined();
   });
 });
 

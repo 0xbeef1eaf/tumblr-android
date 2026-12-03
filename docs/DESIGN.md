@@ -216,7 +216,8 @@ root URL to `/dashboard`); Explore stays at `/`.
 - Content: Safe mode (blur items whose post is flagged by Tumblr or whose
   blog `is_adult`/`is_nsfw`; default on), autoplay GIFs on cellular (default on),
   autoplay video (default off), hide posts you've seen (default off), local picks in For You
-  (default on; §3.2b).
+  (default on; §3.2b) and, while they are on, "Likes to learn from" (60 / 200 / 500 / 1000
+  of your most recent likes; default 200).
 - Storage: image cache size, "Clear cache", "Clear search history".
 - About: version, licences, link to Tumblr API terms.
 

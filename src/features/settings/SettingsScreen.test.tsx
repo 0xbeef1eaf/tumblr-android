@@ -94,6 +94,15 @@ describe('SettingsScreen', () => {
     expect(screen.getByLabelText('Dashboard buffer size')).toBeTruthy();
   });
 
+  it('sets how many likes the local picks learn from, only while they are on', async () => {
+    await render(<SettingsScreen />);
+    expect(screen.getByTestId('likes-history-200').props.accessibilityState.selected).toBe(true);
+    await fireEvent.press(screen.getByTestId('likes-history-1000'));
+    expect(useSettingsStore.getState().forYouLikesHistory).toBe(1000);
+    await fireEvent(screen.getByLabelText('Local picks in For You'), 'valueChange', false);
+    expect(screen.queryByTestId('row-likes-history')).toBeNull();
+  });
+
   it('clears the image cache after confirmation and shows a toast', async () => {
     await render(<SettingsScreen />);
     await fireEvent.press(screen.getByTestId('row-clear-cache'));

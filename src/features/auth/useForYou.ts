@@ -139,8 +139,9 @@ export function useForYou({ filterItems }: UseForYouOptions = {}): GalleryFeed {
   const user = useAuthStore((s) => s.user);
   const signedIn = useAuthStore((s) => s.status === 'signedIn');
   const localPicks = useSetting('forYouLocalPicks');
+  const likesHistory = useSetting('forYouLikesHistory');
   const minItems = useGalleryMinItems();
-  const picksUser = signedIn && user ? user : null;
+  const picksUser = signedIn && user ? { ...user, likesHistory } : null;
   return useGalleryPaging<MixedForYouPage, string>({
     // The setting is part of the key: switching it starts a feed of the other kind.
     queryKey: ['forYou', localPicks ? 'mixed' : 'tumblr'],

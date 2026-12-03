@@ -106,7 +106,7 @@ Tumblr API ──fetch──▶ api/client (auth, retry, zod) ──▶ endpoint
 - Query keys: `['tagged', tag]`, `['blog', name, 'posts', {tag}]`, `['blog', name, 'info']`,
   `['dashboard']`, `['forYou']`, `['likes']`, `['user']`, `['following']`, `['post', blog, id]`,
   `['blog', name, 'following']`, `['suggestedBlogs', user, 'sources' | 'exclude', …]`,
-  `['notifications', blog, filter]`, `['recs', user, 'profile' | 'round', n]` (For You local
+  `['notifications', blog, filter]`, `['recs', user, 'profile', likes]`, `['recs', user, 'round', likes, n]` (For You local
   picks, §4.1: memory only, `staleTime` 6 h, dropped on sign-out and on a credential change).
   For You is `['forYou', 'mixed' | 'tumblr']` (local picks on / off).
   Persisted roots: `tagged`, `blog`, `dashboard`, `forYou`, `likes`; dropped on sign-out:
@@ -157,8 +157,10 @@ Tumblr keeps its Explore recommendations from third-party apps (API.md), so For 
 posts ranked on the device (`domain/recommend.ts`, pure; `features/auth/localPicks.ts`,
 fetching). Settings → Content → Local picks in For You (`forYouLocalPicks`, default on).
 
-1. **Interest profile** (`['recs', user, 'profile']`, 6 h): the last ≤ 60 likes
-   (`/user/likes`, 3 pages), ≤ 100 followed blogs (`/user/following`, 5 pages) and the
+1. **Interest profile** (`['recs', user, 'profile', likes]`, 6 h): the user's most recent
+   `likes` likes (Settings → Content → Likes to learn from: 60 / 200 / 500 / 1000, default
+   200; `/user/likes` paged back by `before` = last `liked_timestamp`, so past offset 1000
+   too; every like counts the same however old), ≤ 100 followed blogs (`/user/following`, 5 pages) and the
    Dashboard posts the Dashboard tab already loaded (else one `/user/dashboard` page).
    - Tag affinity: +1 per liked post carrying the tag (lower-cased, `#` stripped).
    - Blog affinity: author of a liked post +3, its original poster (trail root) +3, anyone
@@ -166,7 +168,8 @@ fetching). Settings → Content → Local picks in For You (`forYouLocalPicks`, 
      reblog from them). Followed and own blogs are excluded: the Dashboard has them.
    - Both are normalised so the strongest is 1. A failed source leaves the profile partial;
      all three failing throws, so nothing empty is cached.
-2. **Rounds** (`['recs', user, 'round', n]`, 6 h): round *n* reads the latest 20 posts of
+2. **Rounds** (`['recs', user, 'round', likes, n]`, 6 h; a different `likes` is a
+   different profile, so different rounds): round *n* reads the latest 20 posts of
    candidate blogs 4n … 4n+3 (by affinity; 3 in flight) and `/v2/timeline/search`
    `mode=top` for the *n*-th strongest tag. A failed blog or search adds nothing. Up to 10
    rounds per profile (`max(⌈candidates / 4⌉, tags)`).
@@ -260,9 +263,10 @@ of them — never a still.
   calls (3 in flight, `['blog', name, 'following']`, 6 h, persisted) plus ≤ 4 extra
   `/user/following` pages for exclusion (`['suggestedBlogs', user, …]`, 1 h); past 100
   follows, only the shown rows (5, or ≤ 30 expanded) look up `/blog/{name}/info` (1 h); a
-  follow refetches only `['following']`. For You local picks (§4.1): ≤ 9 calls per 6 h for
-  the profile, then ≤ 5 per round (4 blogs + 1 search, cached 6 h), ≤ 2 new rounds per page
-  and ≤ 10 rounds per profile: ≤ 59 calls per 6 h.
+  follow refetches only `['following']`. For You local picks (§4.1): `likes / 20` like pages
+  + ≤ 6 calls per 6 h for the profile (16 at the default 200 likes, 56 at 1000), then ≤ 5 per
+  round (4 blogs + 1 search, cached 6 h), ≤ 2 new rounds per page and ≤ 10 rounds per
+  profile: ≤ 66 calls per 6 h at the default, ≤ 106 at 1000 likes.
 
 ## 7. Authentication
 
