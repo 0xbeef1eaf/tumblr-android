@@ -17,6 +17,7 @@ export const CREDENTIAL_SCOPED_QUERY_ROOTS = [
   'following',
   'suggestedBlogs',
   'notifications',
+  'recs',
 ] as const;
 
 const scoped = (query: { queryKey: readonly unknown[] }) =>

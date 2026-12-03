@@ -3,7 +3,8 @@ import { router } from 'expo-router';
 import { http, HttpResponse } from 'msw';
 
 import { setTokenProvider } from '@/api/client';
-import { API, server } from '@/test/msw';
+import { useSettingsStore } from '@/features/settings/settingsStore';
+import { API, forbidden, server } from '@/test/msw';
 import { renderWithProviders } from '@/test/render';
 
 import DashboardRoute from '../../../app/(tabs)/dashboard';
@@ -13,9 +14,11 @@ import LikesRoute from '../../../app/(tabs)/likes';
 import { makeTestItem, resetAuthState, signInForTest } from './auth.testutil';
 import { useAuthStore } from './authStore';
 import { useBookmarksStore } from './bookmarksStore';
+import { serveLocalPicks } from './localPicks.testutil';
 import { sessionController } from './sessionController';
 
 beforeEach(() => resetAuthState());
+afterEach(() => useSettingsStore.getState().setForYouLocalPicks(true));
 afterEach(() => {
   setTokenProvider(null);
   jest.restoreAllMocks();
@@ -65,21 +68,32 @@ describe('for you route', () => {
     await waitFor(() => expect(screen.getAllByTestId('expo-image').length).toBeGreaterThan(0));
   });
 
-  it.each([403, 404])('explains when Tumblr refuses the feed (%i)', async (status) => {
-    server.use(
-      http.get(`${API}/v2/tabs/for_you`, () =>
-        HttpResponse.json({ meta: { status, msg: 'Nope' } }, { status }),
-      ),
-    );
+  it.each([403, 404])(
+    'explains when Tumblr refuses the feed (%i) with local picks off',
+    async (status) => {
+      useSettingsStore.getState().setForYouLocalPicks(false);
+      server.use(
+        http.get(`${API}/v2/tabs/for_you`, () =>
+          HttpResponse.json({ meta: { status, msg: 'Nope' } }, { status }),
+        ),
+      );
+      signInForTest();
+      await renderWithProviders(<ForYouRoute />);
+      expect(await screen.findByTestId('for-you-unavailable')).toBeTruthy();
+      expect(screen.getByText(/Turn on Local picks in For You in Settings/)).toBeTruthy();
+      const navigate = jest.spyOn(router, 'navigate').mockImplementation(() => undefined);
+      await fireEvent.press(screen.getByRole('button', { name: 'Go to Dashboard' }));
+      expect(navigate).toHaveBeenCalledWith('/dashboard');
+    },
+  );
+
+  it('shows local picks alone when Tumblr refuses the feed', async () => {
+    serveLocalPicks();
+    server.use(http.get(`${API}/v2/tabs/for_you`, () => forbidden()));
     signInForTest();
     await renderWithProviders(<ForYouRoute />);
-    expect(await screen.findByTestId('for-you-unavailable')).toBeTruthy();
-    expect(
-      screen.getByText("Tumblr doesn't offer this feed to third-party apps right now"),
-    ).toBeTruthy();
-    const navigate = jest.spyOn(router, 'navigate').mockImplementation(() => undefined);
-    await fireEvent.press(screen.getByRole('button', { name: 'Go to Dashboard' }));
-    expect(navigate).toHaveBeenCalledWith('/dashboard');
+    await waitFor(() => expect(screen.getAllByTestId('expo-image').length).toBe(3));
+    expect(screen.queryByTestId('for-you-unavailable')).toBeNull();
   });
 });
 

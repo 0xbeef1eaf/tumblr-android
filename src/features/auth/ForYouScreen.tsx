@@ -1,7 +1,6 @@
 import { router } from 'expo-router';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
-import { isApiError } from '@/api/errors';
 import { MasonryGallery } from '@/features/gallery';
 import { useSetting } from '@/features/settings/settingsStore';
 import { MessageView } from '@/features/tag/MessageView';
@@ -9,15 +8,10 @@ import { Text } from '@/ui/primitives';
 import { spacing, useTheme } from '@/ui/theme';
 
 import { SignInPrompt } from './SignInPrompt';
-import { FOR_YOU_RESET_AFTER, useForYou } from './useForYou';
+import { FOR_YOU_RESET_AFTER, isForYouUnavailable, useForYou } from './useForYou';
 import { useIsLiked, useToggleLike } from './useLike';
 import { useFeedHideSeen, useFeedRefresh } from './useFeedRefresh';
 import { useSession } from './useSession';
-
-/** The endpoint is undocumented: Tumblr may refuse it to third-party apps (403/404). */
-export function isForYouUnavailable(error: unknown): boolean {
-  return isApiError(error) && (error.status === 403 || error.status === 404);
-}
 
 function ForYouGallery() {
   const hideSeen = useFeedHideSeen();
@@ -29,12 +23,13 @@ function ForYouGallery() {
   const isLiked = useIsLiked();
   const viewerBuffer = useSetting('forYouBuffer');
 
+  // With local picks on, a refused Tumblr feed is skipped and never surfaces here.
   if (isForYouUnavailable(feed.error)) {
     return (
       <MessageView
         icon="sparkles-outline"
         title="For You isn't available"
-        body="Tumblr doesn't offer this feed to third-party apps right now"
+        body="Tumblr doesn't offer this feed to third-party apps right now. Turn on Local picks in For You in Settings to get posts picked on this device instead."
         actionLabel="Go to Dashboard"
         onAction={() => router.navigate('/dashboard')}
         testID="for-you-unavailable"
@@ -84,7 +79,8 @@ function ForYouGallery() {
               Nothing for you yet
             </Text>
             <Text variant="body" tone="secondary" align="center">
-              Like and follow a few blogs and Tumblr will start recommending posts here.
+              Like a few posts and follow a few blogs: Tumblr and this device will start picking
+              posts for you here.
             </Text>
           </View>
         )

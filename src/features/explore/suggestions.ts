@@ -1,4 +1,9 @@
 import type { BlogInfo } from '@/api/schemas/blog';
+import { blogKey } from '@/domain/recommend';
+
+/** Lower-cased blog name without `.tumblr.com` (shared with the For You local picks). */
+export { blogKey };
+export { mapWithConcurrency } from '@/lib/concurrency';
 
 /** Followed blogs whose own following lists are read (most recently followed first). */
 export const SUGGESTION_SOURCES = 15;
@@ -22,13 +27,6 @@ export interface SuggestedBlog {
   /** Followed blogs that follow this one, in source order (most recently followed first). */
   via: string[];
 }
-
-/** Lower-cased blog name without `.tumblr.com`, for comparing names from different sources. */
-export const blogKey = (name: string): string =>
-  name
-    .trim()
-    .toLowerCase()
-    .replace(/\.tumblr\.com$/, '');
 
 /**
  * Who the blogs you follow follow: every blog in the source lists that is not excluded (already
@@ -77,22 +75,4 @@ export function formatVia(via: readonly string[], shown = 2): string {
   const names = via.slice(0, shown).join(', ');
   const rest = via.length - shown;
   return `Followed by ${names}${rest > 0 ? ` +${rest}` : ''}`;
-}
-
-/** Runs `task` over `items` with at most `limit` in flight; results keep input order. */
-export async function mapWithConcurrency<T, R>(
-  items: readonly T[],
-  limit: number,
-  task: (item: T) => Promise<R>,
-): Promise<R[]> {
-  const results = new Array<R>(items.length);
-  let next = 0;
-  async function worker() {
-    while (next < items.length) {
-      const index = next++;
-      results[index] = await task(items[index] as T);
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return results;
 }

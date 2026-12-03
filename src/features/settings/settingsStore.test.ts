@@ -34,6 +34,8 @@ describe('settingsStore', () => {
       dashboardBuffer: 20,
       forYouBuffer: 40,
       hideSeenPosts: false,
+      forYouLocalPicks: true,
+      forYouLikesHistory: 200,
     });
   });
 
@@ -48,6 +50,8 @@ describe('settingsStore', () => {
       s.setDashboardBuffer(80);
       s.setForYouBuffer(10);
       s.setHideSeenPosts(true);
+      s.setForYouLocalPicks(false);
+      s.setForYouLikesHistory(1000);
     });
     const state = useSettingsStore.getState();
     expect(state).toMatchObject({
@@ -59,6 +63,8 @@ describe('settingsStore', () => {
       dashboardBuffer: 80,
       forYouBuffer: 10,
       hideSeenPosts: true,
+      forYouLocalPicks: false,
+      forYouLikesHistory: 1000,
     });
     const persisted = JSON.parse(appStorage.getString(SETTINGS_STORE_KEY) ?? '{}');
     expect(persisted.state).toEqual({
@@ -70,6 +76,8 @@ describe('settingsStore', () => {
       dashboardBuffer: 80,
       forYouBuffer: 10,
       hideSeenPosts: true,
+      forYouLocalPicks: false,
+      forYouLikesHistory: 1000,
     });
     expect(persisted.version).toBe(1);
   });
@@ -93,6 +101,8 @@ describe('settingsStore', () => {
       dashboardBuffer: 20,
       forYouBuffer: 40,
       hideSeenPosts: false,
+      forYouLocalPicks: true,
+      forYouLikesHistory: 200,
     });
   });
 

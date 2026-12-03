@@ -34,6 +34,8 @@ export const USER_SCOPED_QUERY_ROOTS = [
   'following',
   'suggestedBlogs',
   'notifications',
+  /** For You local picks: the interest profile and ranked rounds (`localPicks.ts`). */
+  'recs',
 ] as const;
 
 /**

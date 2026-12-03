@@ -12,7 +12,8 @@ import { FeedBufferSection } from './FeedBufferSection';
 import { ConfirmSheet } from './ConfirmSheet';
 import { SettingsRow, SettingsSwitchRow } from './SettingsRow';
 import { SettingsSection } from './SettingsSection';
-import { useSettingsStore } from './settingsStore';
+import { SegmentedControl } from './SegmentedControl';
+import { LIKES_HISTORY_OPTIONS, useSettingsStore } from './settingsStore';
 import { TumblrApiSection } from './TumblrApiSection';
 import { useStorageActions, type StorageAction } from './useStorageActions';
 
@@ -102,6 +103,10 @@ function ContentSection() {
   const setVideo = useSettingsStore((s) => s.setAutoplayVideo);
   const hideSeen = useSettingsStore((s) => s.hideSeenPosts);
   const setHideSeen = useSettingsStore((s) => s.setHideSeenPosts);
+  const localPicks = useSettingsStore((s) => s.forYouLocalPicks);
+  const setLocalPicks = useSettingsStore((s) => s.setForYouLocalPicks);
+  const likesHistory = useSettingsStore((s) => s.forYouLikesHistory);
+  const setLikesHistory = useSettingsStore((s) => s.setForYouLikesHistory);
   return (
     <SettingsSection title="Content" testID="section-content">
       <SettingsSwitchRow
@@ -131,6 +136,31 @@ function ContentSection() {
         onValueChange={setHideSeen}
         testID="row-hide-seen"
       />
+      <SettingsSwitchRow
+        label="Local picks in For You"
+        description="Mix in posts this device picks from the blogs and tags you like. Uses more API calls"
+        value={localPicks}
+        onValueChange={setLocalPicks}
+        testID="row-for-you-local-picks"
+      />
+      {localPicks ? (
+        <SettingsRow
+          label="Likes to learn from"
+          description="How far back in your likes the local picks look. More likes reflect older tastes and use more API calls"
+          trailing={
+            <SegmentedControl
+              options={LIKES_HISTORY_OPTIONS}
+              value={likesHistory}
+              onChange={setLikesHistory}
+              label="Likes to learn from"
+              optionLabel={(option) => `${option} likes`}
+              testIDPrefix="likes-history"
+              compact
+            />
+          }
+          testID="row-likes-history"
+        />
+      ) : null}
     </SettingsSection>
   );
 }

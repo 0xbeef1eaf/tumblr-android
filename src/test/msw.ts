@@ -82,6 +82,10 @@ export const handlers: HttpHandler[] = [
   http.post(`${API}/v2/user/unfollow`, empty),
   http.post(`${API}/v2/oauth2/token`, () => HttpResponse.json(oauthToken)),
   http.get(`${API}/v2/blog/:blog/notifications`, () => ok(notifications)),
+  // Signed-in tag search (For You local picks): no results unless a test says otherwise.
+  http.get(`${API}/v2/timeline/search`, () =>
+    ok({ meta: { status: 200, msg: 'OK' }, response: { timeline: { elements: [] } } }),
+  ),
 ];
 
 export function notFound() {

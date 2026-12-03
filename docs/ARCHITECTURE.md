@@ -52,6 +52,7 @@ src/
     galleryItem.ts           GalleryItem type + normalizePost(): NPF|legacy → GalleryItem[]
     media.ts                 pickVariant(), aspect clamp, kind detection (image/gif/video)
     text.ts                  NPF text → plain/attributed, legacy HTML → text
+    recommend.ts             For You local picks: interest profile, post scoring, interleave (§4.1)
   features/
     gallery/                 MasonryGallery, GalleryTile, Skeleton, useGalleryPaging, viewerStore
     viewer/                  ViewerScreen, ZoomableImage, VideoPage, ViewerChrome
@@ -74,6 +75,7 @@ src/
     storage.ts               MMKV instance + zustand storage adapter
     env.ts                   optional EXPO_PUBLIC_* fallbacks: read + validation
     log.ts
+    concurrency.ts           mapWithConcurrency (Explore suggestions, For You local picks)
 docs/
 ```
 
@@ -104,7 +106,9 @@ Tumblr API ──fetch──▶ api/client (auth, retry, zod) ──▶ endpoint
 - Query keys: `['tagged', tag]`, `['blog', name, 'posts', {tag}]`, `['blog', name, 'info']`,
   `['dashboard']`, `['forYou']`, `['likes']`, `['user']`, `['following']`, `['post', blog, id]`,
   `['blog', name, 'following']`, `['suggestedBlogs', user, 'sources' | 'exclude', …]`,
-  `['notifications', blog, filter]`.
+  `['notifications', blog, filter]`, `['recs', user, 'profile', likes]`, `['recs', user, 'round', likes, n]` (For You local
+  picks, §4.1: memory only, `staleTime` 6 h, dropped on sign-out and on a credential change).
+  For You is `['forYou', 'mixed' | 'tumblr']` (local picks on / off).
   Persisted roots: `tagged`, `blog`, `dashboard`, `forYou`, `likes`; dropped on sign-out:
   `dashboard`, `forYou`, `likes`, `user`, `following`, `suggestedBlogs`, `notifications`
   (`notifications` is never persisted, `staleTime` 1 min). `['blog', name, 'following']` is
@@ -129,7 +133,7 @@ Tumblr API ──fetch──▶ api/client (auth, retry, zod) ──▶ endpoint
 | Tag | `GET /v2/tagged?tag=&limit=20&before=` | `before` = `timestamp` of last post (featured tags: `featured_timestamp`) | Legacy format only; `filter=text` to drop HTML |
 | Blog posts | `GET /v2/blog/{name}/posts?npf=true&limit=20&before=` (+`tag=`) | `before` = last post `timestamp` | Use `_links.next.query_params` when present |
 | Dashboard | `GET /v2/user/dashboard?npf=true&limit=20&offset=` | `offset` | `limit` caps at 20; `reblog_info=true` for trail attribution |
-| For You | `GET /v2/tabs/for_you?limit=40&cursor=` (undocumented) | opaque `cursor` from `_links.next.query_params.cursor`, else parsed from `href` | Elements filtered to `object_type: 'post'` (`elementCount` keeps the unfiltered count); a page of only non-post elements still pages on; 403/404 → friendly "not offered" state |
+| For You | `GET /v2/tabs/for_you?limit=40&cursor=` (undocumented) + local picks (§4.1) | JSON `{ tumblr, local }`: Tumblr's opaque `cursor` (`_links.next.query_params.cursor`, else parsed from `href`; `null` = done) and the local `{ round, offset }` (`null` = off or used up) | Elements filtered to `object_type: 'post'` (`elementCount` keeps the unfiltered count); a page of only non-post elements still pages on; 403/404 → local picks only, or the friendly "not offered" state when they are off |
 | Likes | `GET /v2/user/likes?limit=20&before=` | `before` = `liked_timestamp` | `offset` max 1000, so prefer `before` |
 | Following | `GET /v2/user/following?limit=20&offset=` | `offset` | |
 | Notifications | `GET /v2/blog/{primary}/notifications?before=&types[]=` | `before` from `_links.next.query_params.before`, else parsed from `href` | `types[]` repeats, so it is put in the path (`apiFetch` query values are single); rows deduped by `id` |
@@ -146,6 +150,43 @@ holds fewer than `minItems` items (default 12; gallery screens pass `columns × 
 At most `MAX_AUTO_PAGES` (8) automatic fetches run in a row; a page adding ≥ 6 new items
 (or a refresh) resets the count. `hasNextPage` stays true after the cap, so a manual
 `onEndReached` (threshold 2 screens) still loads more.
+
+### 4.1 For You local picks
+
+Tumblr keeps its Explore recommendations from third-party apps (API.md), so For You mixes in
+posts ranked on the device (`domain/recommend.ts`, pure; `features/auth/localPicks.ts`,
+fetching). Settings → Content → Local picks in For You (`forYouLocalPicks`, default on).
+
+1. **Interest profile** (`['recs', user, 'profile', likes]`, 6 h): the user's most recent
+   `likes` likes (Settings → Content → Likes to learn from: 60 / 200 / 500 / 1000, default
+   200; `/user/likes` paged back by `before` = last `liked_timestamp`, so past offset 1000
+   too; every like counts the same however old), ≤ 100 followed blogs (`/user/following`, 5 pages) and the
+   Dashboard posts the Dashboard tab already loaded (else one `/user/dashboard` page).
+   - Tag affinity: +1 per liked post carrying the tag (lower-cased, `#` stripped).
+   - Blog affinity: author of a liked post +3, its original poster (trail root) +3, anyone
+     else in its trail +1, each blog in a Dashboard post's trail +1 (the user's follows
+     reblog from them). Followed and own blogs are excluded: the Dashboard has them.
+   - Both are normalised so the strongest is 1. A failed source leaves the profile partial;
+     all three failing throws, so nothing empty is cached.
+2. **Rounds** (`['recs', user, 'round', likes, n]`, 6 h; a different `likes` is a
+   different profile, so different rounds): round *n* reads the latest 20 posts of
+   candidate blogs 4n … 4n+3 (by affinity; 3 in flight) and `/v2/timeline/search`
+   `mode=top` for the *n*-th strongest tag. A failed blog or search adds nothing. Up to 10
+   rounds per profile (`max(⌈candidates / 4⌉, tags)`).
+3. **Ranking** (`rankPosts`): drop posts without media, already liked, by excluded blogs,
+   or whose root post an earlier round picked; keep the best-scoring reblog per root.
+   Score = `(3·tags + 2·blog + popularity) · ½^(age / 7 days)`, with `tags` = summed tag
+   affinity (≤ 2), `blog` = the better of author and original poster, `popularity` =
+   `log10(notes + 1) / 5`. Greedy order in which each further post from one blog counts
+   × 0.6, so a prolific blog does not fill the page.
+4. **Mixing** (`fetchForYouPage`): each page fetches Tumblr's next page and the next 10
+   local picks (reading ≤ 2 new rounds) together and spreads the picks evenly through
+   Tumblr's posts (`interleave`). Tumblr 403/404 ends its side quietly; a local failure adds
+   nothing and keeps the local cursor for the next page. Paging stops when both sides are
+   done.
+
+Feedback is implicit: liking a pick feeds the next profile (6 h). Hide-seen, safe mode and
+de-duplication by item id apply as on every feed.
 
 ## 5. Domain model
 
@@ -222,7 +263,10 @@ of them — never a still.
   calls (3 in flight, `['blog', name, 'following']`, 6 h, persisted) plus ≤ 4 extra
   `/user/following` pages for exclusion (`['suggestedBlogs', user, …]`, 1 h); past 100
   follows, only the shown rows (5, or ≤ 30 expanded) look up `/blog/{name}/info` (1 h); a
-  follow refetches only `['following']`.
+  follow refetches only `['following']`. For You local picks (§4.1): `likes / 20` like pages
+  + ≤ 6 calls per 6 h for the profile (16 at the default 200 likes, 56 at 1000), then ≤ 5 per
+  round (4 blogs + 1 search, cached 6 h), ≤ 2 new rounds per page and ≤ 10 rounds per
+  profile: ≤ 66 calls per 6 h at the default, ≤ 106 at 1000 likes.
 
 ## 7. Authentication
 
