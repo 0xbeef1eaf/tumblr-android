@@ -15,6 +15,8 @@ const mockSignIn = jest.fn();
 const mockAuth: {
   status: 'guest' | 'signedIn' | 'loading';
   user: { name: string; primaryBlog?: string } | null;
+  profiles?: { id: string; user: { name: string; primaryBlog?: string } }[];
+  activeProfileId?: string | null;
   useFollowing?: () => {
     blogs: { name: string }[] | undefined;
     total?: number;
@@ -27,19 +29,45 @@ const mockAuth: {
 } = { status: 'guest', user: null };
 
 jest.mock('expo-router', () => ({
+  router: { push: (...args: unknown[]) => mockPush(...args) },
   Stack: { Screen: () => null },
   useRouter: () => ({ push: mockPush, setParams: jest.fn() }),
 }));
-jest.mock('@/features/auth', () => ({
-  __esModule: true,
-  useSession: () => ({ status: mockAuth.status, user: mockAuth.user, signIn: mockSignIn }),
-  get useFollowing() {
-    return mockAuth.useFollowing;
-  },
-  get useFollow() {
-    return mockAuth.useFollow;
-  },
-}));
+jest.mock('@/features/auth', () => {
+  const actual = jest.requireActual<typeof import('@/features/auth')>('@/features/auth');
+  return {
+    __esModule: true,
+    ProfileHeaderButton: actual.ProfileHeaderButton,
+    ProfileSwitcherSheet: actual.ProfileSwitcherSheet,
+    useSession: () => ({
+      status: mockAuth.status,
+      user: mockAuth.user,
+      profiles:
+        mockAuth.profiles ??
+        (mockAuth.status === 'signedIn' && mockAuth.user
+          ? [{ id: mockAuth.activeProfileId ?? mockAuth.user.name, user: mockAuth.user }]
+          : []),
+      activeProfileId:
+        mockAuth.activeProfileId !== undefined
+          ? mockAuth.activeProfileId
+          : mockAuth.status === 'signedIn' && mockAuth.user
+            ? mockAuth.user.name
+            : null,
+      signIn: mockSignIn,
+      addProfile: jest.fn(async () => undefined),
+      switchProfile: jest.fn(async () => undefined),
+      switchToGuest: jest.fn(async () => undefined),
+      signOut: jest.fn(async () => undefined),
+      signOutAll: jest.fn(async () => undefined),
+    }),
+    get useFollowing() {
+      return mockAuth.useFollowing;
+    },
+    get useFollow() {
+      return mockAuth.useFollow;
+    },
+  };
+});
 
 /** Render and wait for the first card's preview, so no fetch resolves after the test. */
 async function renderExplore(previewStaggerMs: number) {
@@ -55,6 +83,8 @@ async function renderExplore(previewStaggerMs: number) {
 beforeEach(() => {
   mockAuth.status = 'guest';
   mockAuth.user = null;
+  mockAuth.profiles = undefined;
+  mockAuth.activeProfileId = undefined;
   mockAuth.useFollowing = undefined;
   mockAuth.useFollow = undefined;
   useSearchHistoryStore.getState().clear();
@@ -147,13 +177,25 @@ describe('ExploreScreen', () => {
     expect(screen.queryByTestId('following-row')).toBeNull();
   });
 
-  it('shows the avatar instead of Sign in when signed in', async () => {
+  it('opens the profile switcher from the avatar and navigates to the active blog', async () => {
     mockAuth.status = 'signedIn';
     mockAuth.user = { name: 'me', primaryBlog: 'myblog' };
     await renderExplore(60_000);
     expect(screen.queryByTestId('sign-in')).toBeNull();
     await fireEvent.press(screen.getByTestId('account-avatar'));
+    expect(screen.getByTestId('profile-switcher-sheet')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('profile-view-blog'));
     expect(mockPush).toHaveBeenCalledWith('/blog/myblog');
+  });
+
+  it('shows the profile switcher button in guest mode when saved profiles exist', async () => {
+    mockAuth.status = 'guest';
+    mockAuth.user = null;
+    mockAuth.profiles = [{ id: 'myblog', user: { name: 'me', primaryBlog: 'myblog' } }];
+    mockAuth.activeProfileId = null;
+    await renderExplore(60_000);
+    expect(screen.queryByTestId('sign-in')).toBeNull();
+    expect(screen.getByTestId('account-avatar')).toBeTruthy();
   });
 
   it('shows the Following row when signed in and useFollowing exists', async () => {

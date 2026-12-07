@@ -2,7 +2,12 @@ import { http, HttpResponse } from 'msw';
 import { z } from 'zod';
 
 import oauthToken from '@/api/fixtures/oauth.token.json';
-import { createMemoryTokenStore, refreshToken as realRefresh, type TokenSet } from '@/api/auth';
+import {
+  createMemoryProfileTokenStore,
+  createMemoryTokenStore,
+  refreshToken as realRefresh,
+  type TokenSet,
+} from '@/api/auth';
 import { apiFetch, getTokenProvider, setTokenProvider } from '@/api/client';
 import { ApiError } from '@/api/errors';
 import { getUserInfo } from '@/api/endpoints/user';
@@ -218,5 +223,108 @@ describe('apiFetch integration (msw)', () => {
     await expect(
       apiFetch('/v2/user/info', { auth: 'bearer', schema: z.unknown() }),
     ).rejects.toMatchObject({ status: 401, code: 'not_authenticated' });
+  });
+});
+
+describe('multi-profile token isolation and stale-401 protection', () => {
+  const tokenA: TokenSet = { accessToken: 'tok-a', refreshToken: 'rt-a', expiresAt: NOW + 600_000 };
+  const tokenB: TokenSet = { accessToken: 'tok-b', refreshToken: 'rt-b', expiresAt: NOW + 600_000 };
+
+  it('hands out tokens for the active profile and switches cleanly', async () => {
+    const profileStore = createMemoryProfileTokenStore({ p1: tokenA, p2: tokenB });
+    const manager = createTokenManager({
+      profileStore,
+      refresh: jest.fn(),
+      now: () => NOW,
+      signOut: jest.fn(),
+    });
+
+    await expect(manager.getAccessToken()).resolves.toBeNull();
+    await manager.setActiveProfile('p1');
+    await expect(manager.getAccessToken()).resolves.toBe('tok-a');
+    await manager.setActiveProfile('p2');
+    await expect(manager.getAccessToken()).resolves.toBe('tok-b');
+    await manager.setActiveProfile(null);
+    await expect(manager.getAccessToken()).resolves.toBeNull();
+  });
+
+  it('ignores stale 401 refresh and failure callbacks from a previous profile', async () => {
+    const profileStore = createMemoryProfileTokenStore({ p1: tokenA, p2: tokenB });
+    const refresh = jest.fn(async () => rotated);
+    const onSessionExpired = jest.fn();
+    const manager = createTokenManager({
+      profileStore,
+      refresh,
+      now: () => NOW,
+      signOut: jest.fn(),
+      onSessionExpired,
+    });
+
+    await manager.setActiveProfile('p1');
+    expect(await manager.getAccessToken()).toBe('tok-a');
+
+    // User switches to p2 before an in-flight p1 request fails with 401.
+    await manager.setActiveProfile('p2');
+    await expect(manager.refresh('tok-a')).resolves.toBeNull();
+    manager.onAuthFailure('tok-a');
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(refresh).not.toHaveBeenCalled();
+    expect(onSessionExpired).not.toHaveBeenCalled();
+    expect(manager.getActiveProfile()).toBe('p2');
+    await expect(manager.getAccessToken()).resolves.toBe('tok-b');
+  });
+
+  it('preserves rotated tokens if the user switches away mid-refresh', async () => {
+    let release!: (t: TokenSet) => void;
+    const refresh = jest.fn(
+      () =>
+        new Promise<TokenSet>((resolve) => {
+          release = resolve;
+        }),
+    );
+    const profileStore = createMemoryProfileTokenStore({
+      p1: { accessToken: 'old-a', refreshToken: 'rt-a', expiresAt: NOW + 10_000 },
+      p2: tokenB,
+    });
+    const manager = createTokenManager({
+      profileStore,
+      refresh,
+      now: () => NOW,
+      signOut: jest.fn(),
+    });
+
+    await manager.setActiveProfile('p1');
+    const pending = manager.getAccessToken();
+    await new Promise((r) => setTimeout(r, 0));
+    await manager.setActiveProfile('p2');
+    release({ accessToken: 'new-a', refreshToken: 'rt-a-2', expiresAt: NOW + 600_000 });
+
+    await expect(pending).resolves.toBeNull();
+    await expect(profileStore.load('p1')).resolves.toMatchObject({
+      accessToken: 'new-a',
+      refreshToken: 'rt-a-2',
+    });
+    await expect(manager.getAccessToken()).resolves.toBe('tok-b');
+  });
+
+  it('notifies onSessionExpired with the expired profile id', async () => {
+    const profileStore = createMemoryProfileTokenStore({
+      p1: { accessToken: 'old-a', refreshToken: 'rt-a', expiresAt: NOW + 10_000 },
+    });
+    const onSessionExpired = jest.fn();
+    const manager = createTokenManager({
+      profileStore,
+      refresh: async () => {
+        throw new ApiError({ status: 401, message: 'dead' });
+      },
+      now: () => NOW,
+      signOut: jest.fn(),
+      onSessionExpired,
+    });
+
+    await manager.setActiveProfile('p1');
+    await expect(manager.getAccessToken()).resolves.toBeNull();
+    expect(onSessionExpired).toHaveBeenCalledWith('p1');
   });
 });

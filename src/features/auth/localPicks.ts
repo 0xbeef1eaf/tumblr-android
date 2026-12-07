@@ -19,6 +19,8 @@ import { mapWithConcurrency } from '@/lib/concurrency';
 import { createLogger } from '@/lib/log';
 import { HOUR } from '@/lib/queryClient';
 
+import { dashboardQueryKey, userQueryKey } from './queryKeys';
+
 /**
  * Fetching side of the For You local picks (ARCHITECTURE §4.1); ranking is in
  * `domain/recommend.ts`. Everything goes through the query cache under the memory-only
@@ -56,6 +58,7 @@ export const recsRoundKey = (user: string, round: number, likes = DEFAULT_LIKES_
   ['recs', user, 'round', likes, round] as const;
 
 export interface LocalPicksUser {
+  profileId?: string;
   name: string;
   primaryBlog?: string;
   /** How many of the most recent likes the profile reads (default `DEFAULT_LIKES_HISTORY`). */
@@ -95,8 +98,15 @@ async function readFollowed(signal?: AbortSignal): Promise<string[]> {
 }
 
 /** Dashboard posts already loaded by the Dashboard tab, else one fresh page. */
-async function readDashboard(client: QueryClient, signal?: AbortSignal): Promise<Post[]> {
-  const cached = client.getQueryData<InfiniteData<GalleryPage<DashboardResponse>>>(['dashboard']);
+async function readDashboard(
+  client: QueryClient,
+  profileKey: string,
+  signal?: AbortSignal,
+): Promise<Post[]> {
+  const cached =
+    client.getQueryData<InfiniteData<GalleryPage<DashboardResponse>>>(
+      dashboardQueryKey(profileKey),
+    ) ?? client.getQueryData<InfiniteData<GalleryPage<DashboardResponse>>>(['dashboard']);
   const posts = cached?.pages.flatMap((p) => p.page.posts) ?? [];
   if (posts.length > 0) return posts;
   return (await getDashboard({ limit: PAGE_SIZE, signal })).posts;
@@ -113,25 +123,31 @@ async function attempt<T>(label: string, task: () => Promise<T>): Promise<T | un
 }
 
 const likesOf = (user: LocalPicksUser): number => user.likesHistory ?? DEFAULT_LIKES_HISTORY;
+const profileKeyOf = (user: LocalPicksUser): string => user.profileId ?? user.name;
 
 /**
  * The user's interest profile (cached `RECS_STALE_MS`). One source failing leaves it partial;
  * all of them failing (offline, signed out) throws, so nothing empty is cached for 6 h.
  */
 export function fetchProfile(client: QueryClient, user: LocalPicksUser): Promise<InterestProfile> {
+  const profileKey = profileKeyOf(user);
   return client.fetchQuery({
-    queryKey: recsProfileKey(user.name, likesOf(user)),
+    queryKey: recsProfileKey(profileKey, likesOf(user)),
     staleTime: RECS_STALE_MS,
     queryFn: async ({ signal }) => {
       const [likes, followed, dashboard] = await Promise.all([
         attempt('likes', () => readLikes(likesOf(user), signal)),
         attempt('following', () => readFollowed(signal)),
-        attempt('dashboard', () => readDashboard(client, signal)),
+        attempt('dashboard', () => readDashboard(client, profileKey, signal)),
       ]);
       if (likes === undefined && followed === undefined && dashboard === undefined) {
         throw new Error('Could not read likes, follows or the Dashboard');
       }
-      const ownInfo = client.getQueryData<UserInfo>(['user'])?.blogs.map((b) => b.name) ?? [];
+      const ownInfo =
+        (
+          client.getQueryData<UserInfo>(userQueryKey(profileKey)) ??
+          client.getQueryData<UserInfo>(['user'])
+        )?.blogs.map((b) => b.name) ?? [];
       const own = [user.name, ...(user.primaryBlog ? [user.primaryBlog] : []), ...ownInfo];
       return buildProfile({
         likes: likes ?? [],
@@ -164,8 +180,9 @@ export function fetchRound(
   profile: InterestProfile,
   round: number,
 ): Promise<Post[]> {
+  const profileKey = profileKeyOf(user);
   return client.fetchQuery({
-    queryKey: recsRoundKey(user.name, round, likesOf(user)),
+    queryKey: recsRoundKey(profileKey, round, likesOf(user)),
     staleTime: RECS_STALE_MS,
     queryFn: async ({ signal }) => {
       const blogs = rankCandidateBlogs(profile).slice(
@@ -188,7 +205,7 @@ export function fetchRound(
       const skipRoots = new Set<string>();
       for (let earlier = 0; earlier < round; earlier++) {
         for (const post of client.getQueryData<Post[]>(
-          recsRoundKey(user.name, earlier, likesOf(user)),
+          recsRoundKey(profileKey, earlier, likesOf(user)),
         ) ?? []) {
           skipRoots.add(rootPostId(post));
         }

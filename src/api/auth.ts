@@ -26,6 +26,16 @@ const logger = createLogger('auth');
 export const TOKEN_URL = 'https://api.tumblr.com/v2/oauth2/token';
 export const TOKEN_STORE_KEY = 'tumblr.oauth.tokens';
 
+/** Encode any character outside `[a-zA-Z0-9.-]` so keys always satisfy expo-secure-store. */
+export function secureStoreKeySegment(id: string): string {
+  return id.replace(/[^a-zA-Z0-9.-]/g, (ch) => `_${ch.charCodeAt(0).toString(16)}_`);
+}
+
+export function profileTokenStoreKey(profileId: string): string {
+  const normalized = profileId.trim() || 'default';
+  return `${TOKEN_STORE_KEY}.${secureStoreKeySegment(normalized)}`;
+}
+
 export interface TokenSet {
   accessToken: string;
   refreshToken?: string;
@@ -40,12 +50,32 @@ export interface TokenStore {
   clear(): Promise<void>;
 }
 
+export interface ProfileTokenStore {
+  load(profileId: string): Promise<TokenSet | null>;
+  save(profileId: string, tokens: TokenSet): Promise<void>;
+  remove(profileId: string): Promise<void>;
+  loadLegacy(): Promise<TokenSet | null>;
+  saveLegacy(tokens: TokenSet): Promise<void>;
+  clearLegacy(): Promise<void>;
+}
+
 const TokenSetSchema = z.object({
   accessToken: z.string().min(1),
   refreshToken: z.string().optional(),
   expiresAt: z.number(),
   scope: z.string().optional(),
 });
+
+function parseStoredTokenSet(raw: string | null): TokenSet | null {
+  if (!raw) return null;
+  try {
+    const parsed = TokenSetSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    logger.warn('Discarding unreadable stored tokens');
+    return null;
+  }
+}
 
 export function createMemoryTokenStore(initial: TokenSet | null = null): TokenStore {
   let current = initial;
@@ -60,24 +90,96 @@ export function createMemoryTokenStore(initial: TokenSet | null = null): TokenSt
   };
 }
 
+export function createMemoryProfileTokenStore(
+  initial: Record<string, TokenSet> = {},
+  legacy: TokenSet | null = null,
+): ProfileTokenStore {
+  const profiles = new Map<string, TokenSet>(Object.entries(initial));
+  let legacyTokens = legacy;
+  return {
+    load: async (profileId) => profiles.get(profileId) ?? null,
+    save: async (profileId, tokens) => {
+      profiles.set(profileId, tokens);
+    },
+    remove: async (profileId) => {
+      profiles.delete(profileId);
+    },
+    loadLegacy: async () => legacyTokens,
+    saveLegacy: async (tokens) => {
+      legacyTokens = tokens;
+    },
+    clearLegacy: async () => {
+      legacyTokens = null;
+    },
+  };
+}
+
+/**
+ * Adapt a single-slot `TokenStore` (used by existing tests) into a `ProfileTokenStore` so
+ * single-profile tests observe `save`/`clear` directly through their injected store.
+ */
+export function adaptTokenStoreToProfileStore(store: TokenStore): ProfileTokenStore {
+  const profiles = new Map<string, TokenSet>();
+  let legacyOverride: TokenSet | null | undefined;
+  return {
+    load: async (profileId) => profiles.get(profileId) ?? null,
+    save: async (profileId, tokens) => {
+      profiles.set(profileId, tokens);
+      await store.save(tokens);
+    },
+    remove: async (profileId) => {
+      profiles.delete(profileId);
+      if (profiles.size > 0) {
+        const next = Array.from(profiles.values()).at(-1);
+        if (next) await store.save(next);
+        return;
+      }
+      if (legacyOverride && legacyOverride !== null) {
+        await store.save(legacyOverride);
+      } else {
+        await store.clear();
+      }
+    },
+    loadLegacy: async () => {
+      if (legacyOverride !== undefined) return legacyOverride;
+      if (profiles.size > 0) return null;
+      return store.load();
+    },
+    saveLegacy: async (tokens) => {
+      legacyOverride = tokens;
+      await store.save(tokens);
+    },
+    clearLegacy: async () => {
+      legacyOverride = null;
+      if (profiles.size === 0) await store.clear();
+    },
+  };
+}
+
 function createSecureTokenStore(): TokenStore {
   // Lazy require keeps the native module out of non-native contexts.
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const SecureStore = require('expo-secure-store') as typeof import('expo-secure-store');
   return {
-    load: async () => {
-      const raw = await SecureStore.getItemAsync(TOKEN_STORE_KEY);
-      if (!raw) return null;
-      try {
-        const parsed = TokenSetSchema.safeParse(JSON.parse(raw));
-        return parsed.success ? parsed.data : null;
-      } catch {
-        logger.warn('Discarding unreadable stored tokens');
-        return null;
-      }
-    },
+    load: async () => parseStoredTokenSet(await SecureStore.getItemAsync(TOKEN_STORE_KEY)),
     save: (tokens) => SecureStore.setItemAsync(TOKEN_STORE_KEY, JSON.stringify(tokens)),
     clear: () => SecureStore.deleteItemAsync(TOKEN_STORE_KEY),
+  };
+}
+
+function createSecureProfileTokenStore(): ProfileTokenStore {
+  // Lazy require keeps the native module out of non-native contexts.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const SecureStore = require('expo-secure-store') as typeof import('expo-secure-store');
+  return {
+    load: async (profileId) =>
+      parseStoredTokenSet(await SecureStore.getItemAsync(profileTokenStoreKey(profileId))),
+    save: (profileId, tokens) =>
+      SecureStore.setItemAsync(profileTokenStoreKey(profileId), JSON.stringify(tokens)),
+    remove: (profileId) => SecureStore.deleteItemAsync(profileTokenStoreKey(profileId)),
+    loadLegacy: async () => parseStoredTokenSet(await SecureStore.getItemAsync(TOKEN_STORE_KEY)),
+    saveLegacy: (tokens) => SecureStore.setItemAsync(TOKEN_STORE_KEY, JSON.stringify(tokens)),
+    clearLegacy: () => SecureStore.deleteItemAsync(TOKEN_STORE_KEY),
   };
 }
 
@@ -87,6 +189,11 @@ const isJest = typeof process !== 'undefined' && process.env.JEST_WORKER_ID != n
 export const secureTokenStore: TokenStore = isJest
   ? createMemoryTokenStore()
   : createSecureTokenStore();
+
+/** Per-profile token storage; SecureStore on device, memory under jest. */
+export const secureProfileTokenStore: ProfileTokenStore = isJest
+  ? createMemoryProfileTokenStore()
+  : createSecureProfileTokenStore();
 
 export const TokenResponseSchema = z.looseObject({
   access_token: z.string().min(1),

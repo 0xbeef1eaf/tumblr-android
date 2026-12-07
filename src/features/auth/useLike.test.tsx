@@ -12,8 +12,10 @@ import {
   resetAuthState,
   signInForTest,
 } from './auth.testutil';
+import { useAuthStore } from './authStore';
 import { useBookmarksStore } from './bookmarksStore';
 import { useInteractionStore } from './interactionStore';
+import { likesQueryKey } from './queryKeys';
 import { useEnsureLiked, useIsLiked, useLike, useToggleLike } from './useLike';
 
 const item = makeTestItem();
@@ -60,7 +62,7 @@ describe('useLike (signed in)', () => {
       reblog_key: item.reblogKey,
     });
     expect(result.current.liked).toBe(true);
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['likes'] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: likesQueryKey('t:abc') });
 
     await act(async () => {
       result.current.toggle();
@@ -177,8 +179,44 @@ describe('useEnsureLiked', () => {
     expect(result.current.like.liked).toBe(true); // optimistic, shared with the chrome heart
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]?.path).toBe('/v2/user/like');
-    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['likes'] }));
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: likesQueryKey('t:abc') }),
+    );
     expect(result.current.like.liked).toBe(true);
+  });
+
+  it('does not roll back or toast into a newly switched profile on a stale error', async () => {
+    signInForTest();
+    let rejectLike!: () => void;
+    server.use(
+      http.post(
+        `${API}/v2/user/like`,
+        () =>
+          new Promise((resolve) => {
+            rejectLike = () =>
+              resolve(HttpResponse.json({ meta: { status: 500, msg: 'Fail' } }, { status: 500 }));
+          }),
+      ),
+    );
+    const { result } = await renderHook(() => useLike(item), { wrapper: createWrapper() });
+    await act(async () => {
+      result.current.toggle();
+    });
+    expect(useInteractionStore.getState().likes[item.postId]).toBe(true);
+
+    // Switch to another profile and reset interaction store before the stale request fails.
+    await act(async () => {
+      useInteractionStore.getState().reset();
+      useAuthStore
+        .getState()
+        .setSignedIn({ name: 'other', primaryBlog: 'other', primaryBlogUuid: 't:other' });
+    });
+    await act(async () => {
+      rejectLike();
+    });
+    await waitFor(() => expect(result.current.isPending).toBe(false));
+    expect(useInteractionStore.getState().likes[item.postId]).toBeUndefined();
+    expect(useToastStore.getState().toasts).toHaveLength(0);
   });
 
   it('signed in: does nothing when already liked (server flag or override)', async () => {

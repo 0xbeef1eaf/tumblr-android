@@ -13,6 +13,7 @@ import { useSetting } from '@/features/settings/settingsStore';
 import { useAuthStore } from './authStore';
 import type { GalleryFeed } from './feed';
 import { takeLocalPicks, type LocalCursor, type LocalPicksUser } from './localPicks';
+import { forYouQueryKey } from './queryKeys';
 
 /** Coming back to For You after this long drops the old posts and loads fresh ones. */
 export const FOR_YOU_RESET_AFTER = 15 * MINUTE;
@@ -137,19 +138,21 @@ export interface UseForYouOptions {
 export function useForYou({ filterItems }: UseForYouOptions = {}): GalleryFeed {
   const client = useQueryClient();
   const user = useAuthStore((s) => s.user);
+  const activeProfileId = useAuthStore((s) => s.activeProfileId);
   const signedIn = useAuthStore((s) => s.status === 'signedIn');
   const localPicks = useSetting('forYouLocalPicks');
   const likesHistory = useSetting('forYouLikesHistory');
   const minItems = useGalleryMinItems();
-  const picksUser = signedIn && user ? { ...user, likesHistory } : null;
+  const profileId = activeProfileId ?? '';
+  const picksUser = signedIn && user ? { ...user, profileId, likesHistory } : null;
   return useGalleryPaging<MixedForYouPage, string>({
     // The setting is part of the key: switching it starts a feed of the other kind.
-    queryKey: ['forYou', localPicks ? 'mixed' : 'tumblr'],
+    queryKey: forYouQueryKey(profileId, localPicks, likesHistory),
     fetchPage: (raw, signal) =>
       fetchForYouPage(decodeForYouCursor(raw, localPicks), { client, user: picksUser, signal }),
     getItems: (page) => normalizePosts(page.posts),
     getNextCursor: mixedNextCursor,
-    enabled: signedIn,
+    enabled: signedIn && profileId.length > 0,
     minItems,
     filterItems,
     // Never refetch the loaded pages behind the user's back (stale cursors mix old and new

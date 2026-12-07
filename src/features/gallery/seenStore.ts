@@ -1,6 +1,11 @@
 import { useMemo, useState } from 'react';
 
 import type { GalleryItem } from '@/domain/galleryItem';
+import {
+  GUEST_PROFILE_SCOPE,
+  getActiveProfileScope,
+  subscribeProfileScope,
+} from '@/lib/profileScope';
 import { createKeyValueStore, type KeyValueStore } from '@/lib/storage';
 
 /**
@@ -16,8 +21,13 @@ export const MAX_SEEN = 10_000;
 const FLUSH_DELAY_MS = 2_000;
 
 let storage: KeyValueStore | null = null;
+let currentScope = getActiveProfileScope();
 let seen: Map<string, number> | null = null;
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+function storageKeyFor(scope: string): string {
+  return scope === GUEST_PROFILE_SCOPE ? STORAGE_KEY : `${STORAGE_KEY}:${scope}`;
+}
 
 function store(): KeyValueStore {
   storage ??= createKeyValueStore('tumblr-gallery-seen');
@@ -28,7 +38,7 @@ function entries(): Map<string, number> {
   if (seen) return seen;
   seen = new Map();
   try {
-    const raw = store().getString(STORAGE_KEY);
+    const raw = store().getString(storageKeyFor(currentScope));
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     if (Array.isArray(parsed)) {
       for (const entry of parsed) {
@@ -55,12 +65,23 @@ function flush() {
       map.delete(key);
     }
   }
-  store().set(STORAGE_KEY, JSON.stringify([...map]));
+  store().set(storageKeyFor(currentScope), JSON.stringify([...map]));
 }
 
 function scheduleFlush() {
   if (flushTimer === null) flushTimer = setTimeout(flush, FLUSH_DELAY_MS);
 }
+
+subscribeProfileScope((nextScope) => {
+  if (nextScope === currentScope) return;
+  if (flushTimer !== null) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+    flush();
+  }
+  currentScope = nextScope;
+  seen = null;
+});
 
 /**
  * Identity of an item's media, shared by every reblog of it. Tumblr media URLs start with a
@@ -107,7 +128,39 @@ export function clearSeen() {
   if (flushTimer !== null) clearTimeout(flushTimer);
   flushTimer = null;
   seen = new Map();
-  store().remove(STORAGE_KEY);
+  store().remove(storageKeyFor(currentScope));
+}
+
+/** Clear seen history for a specific profile id (used when signing out of that profile). */
+export function clearSeenForProfile(profileId: string): void {
+  const scope = profileId.trim() || GUEST_PROFILE_SCOPE;
+  if (scope === currentScope) {
+    clearSeen();
+    return;
+  }
+  store().remove(storageKeyFor(scope));
+}
+
+/** Move pre-multi-profile seen history to the upgraded profile if that profile has none yet. */
+export function migrateLegacySeenToProfile(profileId: string): void {
+  const target = profileId.trim();
+  if (!target || target === GUEST_PROFILE_SCOPE) return;
+  if (currentScope === GUEST_PROFILE_SCOPE && flushTimer !== null) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+    flush();
+  }
+  const s = store();
+  const legacyRaw = s.getString(STORAGE_KEY);
+  if (legacyRaw === undefined) return;
+  const targetKey = storageKeyFor(target);
+  if (s.getString(targetKey) === undefined) {
+    s.set(targetKey, legacyRaw);
+  }
+  s.remove(STORAGE_KEY);
+  if (currentScope === GUEST_PROFILE_SCOPE || currentScope === target) {
+    seen = null;
+  }
 }
 
 /** Write pending entries now (tests, app backgrounding). */
@@ -121,6 +174,7 @@ export function resetSeenForTest() {
   if (flushTimer !== null) clearTimeout(flushTimer);
   flushTimer = null;
   seen = null;
+  currentScope = getActiveProfileScope();
 }
 
 /**

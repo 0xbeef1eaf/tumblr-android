@@ -60,11 +60,11 @@ function DashboardGallery() {
 /** Dashboard tab: media from followed blogs; guests are asked to sign in. */
 export function DashboardScreen() {
   const { colors } = useTheme();
-  const { status } = useSession();
+  const { status, activeProfileId } = useSession();
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       {status === 'signedIn' ? (
-        <DashboardGallery />
+        <DashboardGallery key={activeProfileId ?? 'active'} />
       ) : status === 'loading' ? (
         <View style={styles.empty} testID="dashboard-loading">
           <ActivityIndicator color={colors.accent} />

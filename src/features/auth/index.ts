@@ -1,13 +1,26 @@
 export {
   AUTH_STORE_KEY,
+  findMatchingProfile,
+  profileIdForUser,
   useAuthStore,
   type AuthState,
   type SessionStatus,
   type SessionUser,
+  type TumblrProfile,
 } from './authStore';
 export { AuthProvider, useAuthBootstrap } from './AuthProvider';
 export { useBookmarksStore, type BookmarksState } from './bookmarksStore';
 export { type GalleryFeed } from './feed';
+export { ProfileHeaderButton, type ProfileHeaderButtonProps } from './ProfileHeaderButton';
+export { ProfileSwitcherSheet, type ProfileSwitcherSheetProps } from './ProfileSwitcherSheet';
+export {
+  dashboardQueryKey,
+  followingQueryKey,
+  forYouQueryKey,
+  likesQueryKey,
+  notificationsQueryKey,
+  userQueryKey,
+} from './queryKeys';
 export { SignInButton, type SignInButtonProps } from './SignInButton';
 export { DashboardScreen } from './DashboardScreen';
 export { ForYouScreen } from './ForYouScreen';

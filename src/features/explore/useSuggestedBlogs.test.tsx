@@ -3,6 +3,7 @@ import { delay, http, HttpResponse } from 'msw';
 
 import { setTokenProvider } from '@/api/client';
 import { useFollowing } from '@/features/auth';
+import { useAuthStore } from '@/features/auth/authStore';
 import {
   createClient,
   createWrapper,
@@ -221,5 +222,44 @@ describe('useSuggestedBlogs', () => {
       'moth-and-lamp',
     ]);
     expect(calls).toHaveLength(before);
+  });
+
+  it('isolates suggested blogs per profile', async () => {
+    recordSourceCalls();
+    const client = createClient();
+    server.use(followingWith(['northlight-studio']));
+    const first = await renderHook(() => useSuggestedBlogs(useFollowing), {
+      wrapper: createWrapper(client),
+    });
+    await waitFor(() => expect(first.result.current.isLoading).toBe(false));
+    const firstNames = first.result.current.suggestions.map((s) => s.name);
+    expect(firstNames.length).toBeGreaterThan(0);
+
+    server.use(
+      http.get(`${API}/v2/blog/:blog/following`, () =>
+        HttpResponse.json({
+          meta: { status: 200, msg: 'OK' },
+          response: { total_blogs: 1, blogs: [{ name: 'profile-b-suggestion' }] },
+        }),
+      ),
+      followingWith(['alpine-archive']),
+    );
+    await act(async () => {
+      useAuthStore
+        .getState()
+        .setSignedIn(
+          { name: 'other', primaryBlog: 'other', primaryBlogUuid: 't:other' },
+          't:other',
+        );
+    });
+    await waitFor(() =>
+      expect(first.result.current.suggestions.map((s) => s.name)).toEqual(['profile-b-suggestion']),
+    );
+    expect(
+      client.getQueryCache().findAll({ queryKey: ['suggestedBlogs', 't:abc'] }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      client.getQueryCache().findAll({ queryKey: ['suggestedBlogs', 't:other'] }).length,
+    ).toBeGreaterThan(0);
   });
 });

@@ -28,7 +28,7 @@ function GuestHint() {
 /** Likes tab: Tumblr likes when signed in, local bookmarks (with a hint) as a guest. */
 export function LikesScreen() {
   const { colors } = useTheme();
-  const { status } = useSession();
+  const { status, activeProfileId } = useSession();
   const feed = useLikes();
   const onLike = useToggleLike();
   const isLiked = useIsLiked();
@@ -37,6 +37,7 @@ export function LikesScreen() {
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       <MasonryGallery
+        key={activeProfileId ?? 'guest'}
         items={feed.items}
         isLoading={feed.isLoading}
         isFetchingNextPage={feed.isFetchingNextPage}

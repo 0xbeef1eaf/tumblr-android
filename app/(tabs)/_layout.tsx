@@ -1,9 +1,9 @@
 import { Tabs } from 'expo-router/js-tabs';
-import type { ColorValue } from 'react-native';
+import { StyleSheet, View, type ColorValue } from 'react-native';
 
-import { FeedRefreshButton, feedTabListeners } from '@/features/auth';
+import { FeedRefreshButton, feedTabListeners, ProfileHeaderButton } from '@/features/auth';
 import { Icon, type IconName } from '@/ui/primitives';
-import { useTheme } from '@/ui/theme';
+import { spacing, useTheme } from '@/ui/theme';
 
 const forYouListeners = feedTabListeners('forYou');
 
@@ -26,12 +26,30 @@ function tabIcon(name: IconName, focusedName: IconName) {
   return TabIcon;
 }
 
-function DashboardRefresh() {
-  return <FeedRefreshButton feed="dashboard" />;
+function DashboardHeaderRight() {
+  return (
+    <View style={styles.headerRight}>
+      <FeedRefreshButton feed="dashboard" />
+      <ProfileHeaderButton />
+    </View>
+  );
 }
 
-function ForYouRefresh() {
-  return <FeedRefreshButton feed="forYou" />;
+function ForYouHeaderRight() {
+  return (
+    <View style={styles.headerRight}>
+      <FeedRefreshButton feed="forYou" />
+      <ProfileHeaderButton />
+    </View>
+  );
+}
+
+function ProfileHeaderRight() {
+  return (
+    <View style={styles.headerRight}>
+      <ProfileHeaderButton />
+    </View>
+  );
 }
 
 export default function TabsLayout() {
@@ -54,7 +72,7 @@ export default function TabsLayout() {
         options={{
           title: 'Dashboard',
           tabBarIcon: tabIcon('albums-outline', 'albums'),
-          headerRight: DashboardRefresh,
+          headerRight: DashboardHeaderRight,
         }}
       />
       <Tabs.Screen
@@ -62,7 +80,7 @@ export default function TabsLayout() {
         options={{
           title: 'For You',
           tabBarIcon: tabIcon('sparkles-outline', 'sparkles'),
-          headerRight: ForYouRefresh,
+          headerRight: ForYouHeaderRight,
         }}
         listeners={forYouListeners}
       />
@@ -71,6 +89,7 @@ export default function TabsLayout() {
         options={{
           title: 'Notifications',
           tabBarIcon: tabIcon('notifications-outline', 'notifications'),
+          headerRight: ProfileHeaderRight,
         }}
       />
       <Tabs.Screen
@@ -79,7 +98,11 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="likes"
-        options={{ title: 'Likes', tabBarIcon: tabIcon('heart-outline', 'heart') }}
+        options={{
+          title: 'Likes',
+          tabBarIcon: tabIcon('heart-outline', 'heart'),
+          headerRight: ProfileHeaderRight,
+        }}
       />
       <Tabs.Screen
         name="settings"
@@ -88,3 +111,12 @@ export default function TabsLayout() {
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    marginRight: spacing.sm,
+  },
+});

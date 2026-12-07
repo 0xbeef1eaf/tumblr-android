@@ -1,5 +1,6 @@
 import { act } from '@testing-library/react-native';
 
+import { setActiveProfileScope } from '@/lib/profileScope';
 import { appStorage } from '@/lib/storage';
 
 import {
@@ -10,7 +11,12 @@ import {
 } from './settingsStore';
 
 beforeEach(() => {
+  setActiveProfileScope(null);
   useSettingsStore.getState().reset();
+});
+
+afterEach(() => {
+  setActiveProfileScope(null);
 });
 
 describe('settingsStore', () => {
@@ -70,16 +76,20 @@ describe('settingsStore', () => {
     expect(persisted.state).toEqual({
       columns: 3,
       showBlogName: false,
-      safeMode: false,
       autoplayGifsOnCellular: false,
       autoplayVideo: true,
       dashboardBuffer: 80,
       forYouBuffer: 10,
-      hideSeenPosts: true,
-      forYouLocalPicks: false,
-      forYouLikesHistory: 1000,
+      profileSettings: {
+        guest: {
+          safeMode: false,
+          hideSeenPosts: true,
+          forYouLocalPicks: false,
+          forYouLikesHistory: 1000,
+        },
+      },
     });
-    expect(persisted.version).toBe(1);
+    expect(persisted.version).toBe(2);
   });
 
   it('rehydrates from storage', async () => {
@@ -110,5 +120,52 @@ describe('settingsStore', () => {
     useSettingsStore.getState().setSafeMode(false);
     useSettingsStore.getState().reset();
     expect(useSettingsStore.getState().safeMode).toBe(true);
+  });
+
+  it('isolates content and recommendation settings per profile while sharing device grid settings', () => {
+    setActiveProfileScope('p1');
+    useSettingsStore.getState().setColumns(3);
+    useSettingsStore.getState().setSafeMode(false);
+    useSettingsStore.getState().setHideSeenPosts(true);
+    useSettingsStore.getState().setForYouLocalPicks(false);
+    useSettingsStore.getState().setForYouLikesHistory(500);
+
+    setActiveProfileScope('p2');
+    expect(useSettingsStore.getState()).toMatchObject({
+      columns: 3,
+      safeMode: true,
+      hideSeenPosts: false,
+      forYouLocalPicks: true,
+      forYouLikesHistory: 200,
+    });
+
+    useSettingsStore.getState().setForYouLikesHistory(1000);
+    setActiveProfileScope('p1');
+    expect(useSettingsStore.getState()).toMatchObject({
+      safeMode: false,
+      hideSeenPosts: true,
+      forYouLocalPicks: false,
+      forYouLikesHistory: 500,
+    });
+
+    useSettingsStore.getState().clearProfileSettings('p1');
+    expect(useSettingsStore.getState()).toMatchObject({
+      safeMode: true,
+      hideSeenPosts: false,
+      forYouLocalPicks: true,
+      forYouLikesHistory: 200,
+    });
+  });
+
+  it('copies legacy guest content settings to a migrated profile', () => {
+    useSettingsStore.getState().setSafeMode(false);
+    useSettingsStore.getState().setForYouLikesHistory(60);
+    useSettingsStore.getState().migrateLegacyToProfile('p1');
+
+    setActiveProfileScope('p1');
+    expect(useSettingsStore.getState()).toMatchObject({
+      safeMode: false,
+      forYouLikesHistory: 60,
+    });
   });
 });

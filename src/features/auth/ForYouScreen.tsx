@@ -93,11 +93,11 @@ function ForYouGallery() {
 /** For You tab: Tumblr's recommendations; guests are asked to sign in (DESIGN §3.2b). */
 export function ForYouScreen() {
   const { colors } = useTheme();
-  const { status } = useSession();
+  const { status, activeProfileId } = useSession();
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       {status === 'signedIn' ? (
-        <ForYouGallery />
+        <ForYouGallery key={activeProfileId ?? 'active'} />
       ) : status === 'loading' ? (
         <View style={styles.center} testID="for-you-loading">
           <ActivityIndicator color={colors.accent} />

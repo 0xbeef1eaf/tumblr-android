@@ -10,6 +10,7 @@ import { spacing, useTheme } from '@/ui/theme';
 import { ColumnsControl } from './ColumnsControl';
 import { FeedBufferSection } from './FeedBufferSection';
 import { ConfirmSheet } from './ConfirmSheet';
+import { ProfilesSection } from './ProfilesSection';
 import { SettingsRow, SettingsSwitchRow } from './SettingsRow';
 import { SettingsSection } from './SettingsSection';
 import { SegmentedControl } from './SegmentedControl';
@@ -28,49 +29,15 @@ const CONFIRM_COPY: Record<StorageAction, { title: string; message: string; labe
   },
   history: {
     title: 'Clear search history?',
-    message: 'Your recent searches will be removed from this device.',
+    message: 'Your recent searches for this profile will be removed from this device.',
     label: 'Clear history',
   },
   seen: {
     title: 'Clear seen posts?',
-    message: 'Everything you have scrolled past will count as unseen again.',
+    message: 'Everything this profile has scrolled past will count as unseen again.',
     label: 'Clear',
   },
 };
-
-function AccountSection() {
-  const { status, user, signIn, signOut } = useSession();
-  if (status === 'signedIn') {
-    const blog = user?.primaryBlog ?? user?.name;
-    return (
-      <SettingsSection title="Account" testID="section-account">
-        <SettingsRow
-          label="Sign out"
-          description={blog ? `Signed in as ${blog}` : 'Signed in'}
-          tone="danger"
-          onPress={() => void signOut()}
-          testID="row-sign-out"
-        />
-      </SettingsSection>
-    );
-  }
-  return (
-    <SettingsSection title="Account" testID="section-account">
-      <SettingsRow
-        label="Sign in to Tumblr"
-        description={
-          status === 'loading'
-            ? 'Checking your session…'
-            : 'Browsing works without an account. Sign in for your dashboard, likes and follows.'
-        }
-        tone="accent"
-        disabled={status === 'loading'}
-        onPress={() => void signIn()}
-        testID="row-sign-in"
-      />
-    </SettingsSection>
-  );
-}
 
 function GridSection() {
   const columns = useSettingsStore((s) => s.columns);
@@ -95,6 +62,7 @@ function GridSection() {
 }
 
 function ContentSection() {
+  const { status, user } = useSession();
   const safeMode = useSettingsStore((s) => s.safeMode);
   const setSafeMode = useSettingsStore((s) => s.setSafeMode);
   const gifsOnCellular = useSettingsStore((s) => s.autoplayGifsOnCellular);
@@ -107,8 +75,16 @@ function ContentSection() {
   const setLocalPicks = useSettingsStore((s) => s.setForYouLocalPicks);
   const likesHistory = useSettingsStore((s) => s.forYouLikesHistory);
   const setLikesHistory = useSettingsStore((s) => s.setForYouLikesHistory);
+  const profileLabel =
+    status === 'signedIn' ? (user?.primaryBlog ?? user?.name ?? 'this profile') : 'Guest';
+
   return (
     <SettingsSection title="Content" testID="section-content">
+      <SettingsRow
+        label="Saved per profile"
+        description={`Safe mode, seen posts and For You local picks apply to ${profileLabel}.`}
+        testID="row-content-profile-scope"
+      />
       <SettingsSwitchRow
         label="Safe mode"
         description="Blur posts flagged as sensitive"
@@ -207,7 +183,7 @@ export function SettingsScreen() {
           Settings
         </Text>
         <TumblrApiSection />
-        <AccountSection />
+        <ProfilesSection />
         <GridSection />
         <FeedBufferSection />
         <ContentSection />

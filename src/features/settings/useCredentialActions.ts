@@ -13,6 +13,7 @@ export const CREDENTIAL_SCOPED_QUERY_ROOTS = [
   'post',
   'user',
   'dashboard',
+  'forYou',
   'likes',
   'following',
   'suggestedBlogs',
@@ -40,7 +41,7 @@ export interface CredentialActions {
 
 export function useCredentialActions(): CredentialActions {
   const client = useQueryClient();
-  const { signOut } = useSession();
+  const { signOut, signOutAll } = useSession();
   const setCredentials = useCredentialsStore((s) => s.setCredentials);
   const clearCredentials = useCredentialsStore((s) => s.clearCredentials);
   const [isSaving, setSaving] = useState(false);
@@ -50,7 +51,7 @@ export function useCredentialActions(): CredentialActions {
       setSaving(true);
       try {
         await change();
-        await signOut();
+        await (signOutAll ?? signOut)();
         clearCredentialScopedQueries(client);
         toast.success(success);
         return true;
@@ -61,7 +62,7 @@ export function useCredentialActions(): CredentialActions {
         setSaving(false);
       }
     },
-    [client, signOut],
+    [client, signOut, signOutAll],
   );
 
   const save = useCallback(

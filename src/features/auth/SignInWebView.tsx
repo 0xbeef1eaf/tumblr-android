@@ -15,6 +15,7 @@ import { spacing, useTheme } from '@/ui/theme';
 import { isRedirectUrl, type OAuthFlowRequest } from './oauthFlowStore';
 
 export const SIGN_IN_TITLE = 'Sign in to Tumblr';
+export const ADD_PROFILE_TITLE = 'Add Tumblr profile';
 export const LOAD_ERROR_MESSAGE =
   'Could not load the Tumblr sign-in page. Check your connection and try again.';
 
@@ -70,6 +71,8 @@ export function SignInWebView({ request, onRedirect, onCancel }: SignInWebViewPr
     setAttempt((n) => n + 1);
   };
 
+  const freshSession = request.freshSession === true;
+
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]} testID="sign-in-webview">
       <View
@@ -77,7 +80,7 @@ export function SignInWebView({ request, onRedirect, onCancel }: SignInWebViewPr
         testID="sign-in-header"
       >
         <Text variant="heading" style={styles.title} numberOfLines={1}>
-          {SIGN_IN_TITLE}
+          {freshSession ? ADD_PROFILE_TITLE : SIGN_IN_TITLE}
         </Text>
         <Pressable
           onPress={onCancel}
@@ -106,8 +109,8 @@ export function SignInWebView({ request, onRedirect, onCancel }: SignInWebViewPr
           <WebView
             key={attempt}
             source={{ uri: request.url }}
-            incognito={false}
-            sharedCookiesEnabled
+            incognito={freshSession}
+            sharedCookiesEnabled={!freshSession}
             onShouldStartLoadWithRequest={onShouldStartLoadWithRequest}
             onLoadStart={onLoadStart}
             onLoadEnd={() => setLoading(false)}

@@ -46,10 +46,12 @@ export {
 export type { GalleryItem } from '@/domain/galleryItem';
 export {
   clearSeen,
+  clearSeenForProfile,
   flushSeen,
   hideSeen,
   markSeen,
   mediaKey,
+  migrateLegacySeenToProfile,
   seenCount,
   useHideSeen,
   type HideSeen,

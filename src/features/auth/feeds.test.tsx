@@ -7,6 +7,7 @@ import { MINUTE } from '@/lib/queryClient';
 import { API, fixtures, server } from '@/test/msw';
 
 import { createWrapper, makeTestItem, resetAuthState, signInForTest } from './auth.testutil';
+import { useAuthStore } from './authStore';
 import { useBookmarksStore } from './bookmarksStore';
 import { DASHBOARD_OFFSET_CAP, dashboardNextCursor, useDashboard } from './useDashboard';
 import { isFeedStale, markFeedVisit, useFeedRefresh } from './useFeedRefresh';
@@ -251,5 +252,94 @@ describe('isFeedStale', () => {
     expect(isFeedStale(90, 10, 100)).toBe(false);
     expect(isFeedStale(89, 10, 100)).toBe(true);
     expect(isFeedStale(0, 10, 100)).toBe(true);
+  });
+});
+
+describe('multi-profile feed isolation', () => {
+  it('keeps dashboard, For You, and likes cached separately per profile without cross-leakage', async () => {
+    const client = createWrapper();
+    let currentToken = 'tok-a';
+    setTokenProvider({
+      getAccessToken: async () => currentToken,
+      refresh: async () => null,
+      onAuthFailure: () => undefined,
+    });
+    const postFor = (id: string, blog: string) => ({
+      type: 'blocks',
+      id_string: id,
+      blog_name: blog,
+      blog: { name: blog, uuid: `t:${blog}`, is_adult: false },
+      reblog_key: 'rk',
+      post_url: `https://${blog}.tumblr.com/post/${id}`,
+      timestamp: 1_761_908_400,
+      tags: [],
+      summary: '',
+      content: [
+        {
+          type: 'image',
+          media: [
+            { url: `https://64.media.tumblr.com/${id}/s640x960/img.jpg`, width: 640, height: 640 },
+          ],
+        },
+      ],
+      layout: [],
+      trail: [],
+    });
+
+    server.use(
+      http.get(`${API}/v2/user/dashboard`, ({ request }) => {
+        const isA = request.headers.get('authorization') === 'Bearer tok-a';
+        return okBody({ posts: [postFor(isA ? '1001' : '2001', isA ? 'blog-a' : 'blog-b')] });
+      }),
+      http.get(`${API}/v2/tabs/for_you`, ({ request }) => {
+        const isA = request.headers.get('authorization') === 'Bearer tok-a';
+        return okBody({
+          timeline: {
+            elements: [postFor(isA ? '1002' : '2002', isA ? 'rec-a' : 'rec-b')],
+          },
+        });
+      }),
+      http.get(`${API}/v2/user/likes`, ({ request }) => {
+        const isA = request.headers.get('authorization') === 'Bearer tok-a';
+        return okBody({
+          liked_posts: [
+            { ...postFor(isA ? '1003' : '2003', isA ? 'like-a' : 'like-b'), liked_timestamp: 1 },
+          ],
+          liked_count: 1,
+        });
+      }),
+    );
+
+    useAuthStore
+      .getState()
+      .setSignedIn({ name: 'alice', primaryBlog: 'alice', primaryBlogUuid: 't:alice' }, 't:alice');
+    const dash = await renderHook(() => useDashboard(), { wrapper: client });
+    const fy = await renderHook(() => useForYou(), { wrapper: client });
+    const likes = await renderHook(() => useLikes(), { wrapper: client });
+
+    await waitFor(() => expect(dash.result.current.items.map((i) => i.postId)).toEqual(['1001']));
+    await waitFor(() => expect(fy.result.current.items.map((i) => i.postId)).toEqual(['1002']));
+    await waitFor(() => expect(likes.result.current.items.map((i) => i.postId)).toEqual(['1003']));
+
+    // Switch to Profile B.
+    currentToken = 'tok-b';
+    await act(async () => {
+      useAuthStore
+        .getState()
+        .setSignedIn({ name: 'bob', primaryBlog: 'bob', primaryBlogUuid: 't:bob' }, 't:bob');
+    });
+
+    await waitFor(() => expect(dash.result.current.items.map((i) => i.postId)).toEqual(['2001']));
+    await waitFor(() => expect(fy.result.current.items.map((i) => i.postId)).toEqual(['2002']));
+    await waitFor(() => expect(likes.result.current.items.map((i) => i.postId)).toEqual(['2003']));
+
+    // Switch back to Profile A -> cached Profile A items return without refetching Profile B data.
+    currentToken = 'tok-a';
+    await act(async () => {
+      useAuthStore.getState().selectProfile('t:alice');
+    });
+    expect(dash.result.current.items.map((i) => i.postId)).toEqual(['1001']);
+    expect(fy.result.current.items.map((i) => i.postId)).toEqual(['1002']);
+    expect(likes.result.current.items.map((i) => i.postId)).toEqual(['1003']);
   });
 });

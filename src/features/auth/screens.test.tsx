@@ -17,8 +17,10 @@ import { useBookmarksStore } from './bookmarksStore';
 import { serveLocalPicks } from './localPicks.testutil';
 import { sessionController } from './sessionController';
 
-beforeEach(() => resetAuthState());
-afterEach(() => useSettingsStore.getState().setForYouLocalPicks(true));
+beforeEach(() => {
+  resetAuthState();
+  useSettingsStore.getState().reset();
+});
 afterEach(() => {
   setTokenProvider(null);
   jest.restoreAllMocks();
@@ -46,6 +48,16 @@ describe('dashboard route', () => {
     expect(screen.queryByTestId('sign-in-prompt')).toBeNull();
   });
 
+  it('shows a switch-profile button in guest mode when saved profiles exist', async () => {
+    useAuthStore.getState().setSignedIn({ name: 'alice', primaryBlog: 'alice' }, 't:alice');
+    useAuthStore.getState().setGuestMode();
+    await renderWithProviders(<DashboardRoute />);
+    expect(screen.getByTestId('sign-in-prompt')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('sign-in-prompt-switch'));
+    expect(screen.getByTestId('profile-switcher-sheet')).toBeTruthy();
+    expect(screen.getByTestId('profile-option-t:alice')).toBeTruthy();
+  });
+
   it('shows the dashboard gallery when signed in', async () => {
     signInForTest();
     await renderWithProviders(<DashboardRoute />);
@@ -71,13 +83,13 @@ describe('for you route', () => {
   it.each([403, 404])(
     'explains when Tumblr refuses the feed (%i) with local picks off',
     async (status) => {
-      useSettingsStore.getState().setForYouLocalPicks(false);
       server.use(
         http.get(`${API}/v2/tabs/for_you`, () =>
           HttpResponse.json({ meta: { status, msg: 'Nope' } }, { status }),
         ),
       );
       signInForTest();
+      useSettingsStore.getState().setForYouLocalPicks(false);
       await renderWithProviders(<ForYouRoute />);
       expect(await screen.findByTestId('for-you-unavailable')).toBeTruthy();
       expect(screen.getByText(/Turn on Local picks in For You in Settings/)).toBeTruthy();

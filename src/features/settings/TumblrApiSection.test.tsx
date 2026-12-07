@@ -16,14 +16,22 @@ jest.mock('expo-linking', () => ({ openURL: jest.fn(async () => true) }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 
 const signOut = jest.fn(async () => {});
+const signOutAll = jest.fn(async () => {});
 
 beforeEach(() => {
+  jest.clearAllMocks();
   useToastStore.getState().clear();
   jest.mocked(useSession).mockReturnValue({
     status: 'signedIn',
     user: { name: 'ann' },
+    profiles: [{ id: 'ann', user: { name: 'ann' } }],
+    activeProfileId: 'ann',
     signIn: jest.fn(async () => {}),
+    addProfile: jest.fn(async () => {}),
+    switchProfile: jest.fn(async () => {}),
+    switchToGuest: jest.fn(async () => {}),
     signOut,
+    signOutAll,
   } satisfies Session);
 });
 
@@ -66,7 +74,7 @@ describe('TumblrApiSection', () => {
     expect(screen.getByTestId('input-consumer-secret').props.secureTextEntry).toBe(false);
     await fireEvent.press(screen.getByTestId('credentials-save'));
 
-    await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(signOutAll).toHaveBeenCalledTimes(1));
     expect(credentialsStore.get()).toEqual({
       consumerKey: 'my-consumer-key-123',
       consumerSecret: 'shh',
@@ -107,7 +115,7 @@ describe('TumblrApiSection', () => {
 
     await fireEvent.press(screen.getByTestId('row-remove-credentials'));
     await fireEvent.press(screen.getByTestId('confirm-remove-credentials-confirm'));
-    await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(signOutAll).toHaveBeenCalledTimes(1));
     expect(credentialsStore.get()).toBeNull();
     expect(roots(client)).toEqual(['search']);
     expect(screen.getByText('Not configured')).toBeTruthy();

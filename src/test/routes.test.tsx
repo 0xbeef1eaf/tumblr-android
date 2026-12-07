@@ -131,6 +131,7 @@ describe('navigation shell', () => {
     expect(await screen.findByRole('tab', { name: /Dashboard/ })).toBeTruthy();
     expect(tabLabels()).toEqual(TAB_ORDER);
     expect(screen.queryByTestId('sign-in-prompt')).toBeNull();
+    expect(screen.getAllByTestId('profile-switcher-button').length).toBeGreaterThan(0);
 
     await act(async () => {
       router.navigate('/for-you');

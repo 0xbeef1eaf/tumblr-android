@@ -221,6 +221,40 @@ describe('apiFetch', () => {
       });
       expect(p.refresh).not.toHaveBeenCalled();
     });
+
+    it('passes the failing access token to refresh and onAuthFailure', async () => {
+      const p = provider({ refresh: jest.fn(async () => null) });
+      setTokenProvider(p);
+      server.use(http.get(`${API}/v2/user/info`, () => new HttpResponse(null, { status: 401 })));
+      await expect(
+        apiFetch('/v2/user/info', { auth: 'bearer', schema: Anything }),
+      ).rejects.toMatchObject({ status: 401 });
+      expect(p.refresh).toHaveBeenCalledWith('access-1');
+      expect(p.onAuthFailure).toHaveBeenCalledWith('access-1');
+    });
+
+    it('uses explicit bearerToken without calling tokenProvider or triggering sign-out on 401', async () => {
+      const p = provider();
+      setTokenProvider(p);
+      const authHeaders: (string | null)[] = [];
+      server.use(
+        http.get(`${API}/v2/user/info`, ({ request }) => {
+          authHeaders.push(request.headers.get('authorization'));
+          return new HttpResponse(null, { status: 401 });
+        }),
+      );
+      await expect(
+        apiFetch('/v2/user/info', {
+          auth: 'bearer',
+          bearerToken: 'explicit-tok',
+          schema: Anything,
+        }),
+      ).rejects.toMatchObject({ status: 401 });
+      expect(authHeaders).toEqual(['Bearer explicit-tok']);
+      expect(p.getAccessToken).not.toHaveBeenCalled();
+      expect(p.refresh).not.toHaveBeenCalled();
+      expect(p.onAuthFailure).not.toHaveBeenCalled();
+    });
   });
 });
 
