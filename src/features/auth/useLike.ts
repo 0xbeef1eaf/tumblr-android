@@ -9,6 +9,7 @@ import { toast } from '@/ui/primitives/toastStore';
 import { useAuthStore } from './authStore';
 import { useBookmarksStore } from './bookmarksStore';
 import { useInteractionStore } from './interactionStore';
+import { likesQueryKey } from './queryKeys';
 
 export interface LikeState {
   liked: boolean;
@@ -61,7 +62,7 @@ function tick(): void {
   void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
 }
 
-/** Optimistic like/unlike: rolls back with a toast on failure, then refreshes `['likes']`. */
+/** Optimistic like/unlike: rolls back with a toast on failure, then refreshes the active profile's likes. */
 function useLikeMutation() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -70,13 +71,20 @@ function useLikeMutation() {
       return target ? like(params) : unlike(params);
     },
     onMutate: ({ item, target }) => {
+      const profileId = useAuthStore.getState().activeProfileId;
       useInteractionStore.getState().setLike(item.postId, target);
+      return { profileId };
     },
-    onError: (_error, { item, target }) => {
-      useInteractionStore.getState().setLike(item.postId, !target);
-      toast.error(target ? "Couldn't like this post" : "Couldn't remove the like");
+    onError: (_error, { item, target }, context) => {
+      if (context?.profileId && useAuthStore.getState().activeProfileId === context.profileId) {
+        useInteractionStore.getState().setLike(item.postId, !target);
+        toast.error(target ? "Couldn't like this post" : "Couldn't remove the like");
+      }
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ['likes'] }),
+    onSettled: (_data, _error, _vars, context) => {
+      const key = context?.profileId ? likesQueryKey(context.profileId) : ['likes'];
+      return queryClient.invalidateQueries({ queryKey: key });
+    },
   });
 }
 

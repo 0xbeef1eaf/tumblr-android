@@ -28,9 +28,9 @@ export type QueryValue = string | number | boolean | null | undefined;
 export interface TokenProvider {
   getAccessToken(): Promise<string | null>;
   /** Refresh the access token; resolve `null` when the refresh token is dead. */
-  refresh(): Promise<string | null>;
+  refresh(failedToken?: string): Promise<string | null>;
   /** Called when a bearer request cannot be authorised (sign the user out). */
-  onAuthFailure(): void;
+  onAuthFailure(failedToken?: string): void;
 }
 
 const guestTokenProvider: TokenProvider = {
@@ -93,6 +93,8 @@ export interface ApiRequestOptions<S extends z.ZodType> {
   /** `json` (default) or `form` (application/x-www-form-urlencoded). */
   bodyType?: 'json' | 'form';
   auth?: AuthMode;
+  /** Explicit bearer token override (skips `tokenProvider` lookup/refresh on 401). */
+  bearerToken?: string;
   schema: S;
   signal?: AbortSignal;
 }
@@ -172,17 +174,23 @@ export async function apiFetch<S extends z.ZodType>(
   const { method = 'GET', query, body, bodyType = 'json', schema } = options;
   let rateLimitAttempts = 0;
   let refreshed = false;
-  let token: string | null = null;
+  const explicitToken = options.bearerToken;
+  let token: string | null = explicitToken ?? null;
 
-  if (options.auth === 'bearer' || options.auth === 'auto') {
+  if (!explicitToken && (options.auth === 'bearer' || options.auth === 'auto')) {
     token = await tokenProvider.getAccessToken();
     if (!token && options.auth === 'bearer') {
       throw new ApiError({ status: 401, message: 'Not signed in', code: 'not_authenticated' });
     }
   }
   // `auto` resolves once: with a token it behaves exactly like `bearer` (401 → refresh).
-  const auth: AuthMode =
-    options.auth === 'auto' ? (token ? 'bearer' : 'apiKey') : (options.auth ?? 'apiKey');
+  const auth: AuthMode = explicitToken
+    ? 'bearer'
+    : options.auth === 'auto'
+      ? token
+        ? 'bearer'
+        : 'apiKey'
+      : (options.auth ?? 'apiKey');
   const url = buildUrl(path, query, auth);
 
   for (;;) {
@@ -221,12 +229,16 @@ export async function apiFetch<S extends z.ZodType>(
     }
 
     if (response.status === 401 && auth === 'bearer') {
+      if (explicitToken) {
+        throw errorFromBody(401, await readJson(response));
+      }
+      const failedToken = token ?? undefined;
       if (!refreshed) {
         refreshed = true;
-        token = await tokenProvider.refresh();
+        token = await tokenProvider.refresh(failedToken);
         if (token) continue;
       }
-      tokenProvider.onAuthFailure();
+      tokenProvider.onAuthFailure(failedToken);
       throw errorFromBody(401, await readJson(response));
     }
 

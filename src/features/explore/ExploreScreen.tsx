@@ -1,10 +1,8 @@
-import { Image } from 'expo-image';
 import { Stack, useRouter } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { avatarUrl } from '@/api/endpoints/blog';
-import { useSession } from '@/features/auth';
+import { ProfileHeaderButton, useSession } from '@/features/auth';
 import { ConnectAppCard } from '@/features/credentials/ConnectAppCard';
 import { useApiKeyStatus } from '@/features/credentials/credentialsState';
 import { Icon, Pressable, Text } from '@/ui/primitives';
@@ -19,24 +17,10 @@ export const APP_NAME = 'Tumblr Gallery';
 
 function HeaderAccount() {
   const { colors } = useTheme();
-  const router = useRouter();
-  const { status, user, signIn } = useSession();
-  if (status === 'signedIn') {
-    const blog = user?.primaryBlog ?? user?.name;
-    const uri = user?.avatarUrl ?? (blog ? avatarUrl(blog, 64) : undefined);
-    return (
-      <Pressable
-        onPress={() => (blog ? router.push(`/blog/${encodeURIComponent(blog)}`) : undefined)}
-        accessibilityLabel={`Your blog${blog ? `, ${blog}` : ''}`}
-        testID="account-avatar"
-      >
-        <Image
-          source={uri ? { uri } : undefined}
-          style={[styles.avatar, { backgroundColor: colors.surface }]}
-          contentFit="cover"
-        />
-      </Pressable>
-    );
+  const session = useSession();
+  const { status, profiles = [], signIn } = session;
+  if (status === 'signedIn' || profiles.length > 0) {
+    return <ProfileHeaderButton size={36} session={session} testID="account-avatar" />;
   }
   return (
     <Pressable
@@ -134,7 +118,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatar: { width: 36, height: 36, borderRadius: 18 },
   search: {
     flexDirection: 'row',
     alignItems: 'center',

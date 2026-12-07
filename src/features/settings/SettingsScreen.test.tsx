@@ -19,16 +19,36 @@ const mockedUseSession = jest.mocked(useSession);
 const mockedHistoryStore = jest.mocked(useSearchHistoryStore);
 
 const signIn = jest.fn(async () => {});
+const addProfile = jest.fn(async () => {});
+const switchProfile = jest.fn(async () => {});
+const switchToGuest = jest.fn(async () => {});
 const signOut = jest.fn(async () => {});
+const signOutAll = jest.fn(async () => {});
 const clearHistory = jest.fn();
 
 function setSession(partial: Partial<Session>) {
+  const status = partial.status ?? 'guest';
+  const user = partial.user ?? null;
+  const profiles =
+    partial.profiles ??
+    (status === 'signedIn' && user ? [{ id: user.primaryBlogUuid ?? user.name, user }] : []);
+  const activeProfileId =
+    partial.activeProfileId !== undefined
+      ? partial.activeProfileId
+      : status === 'signedIn' && user
+        ? (user.primaryBlogUuid ?? user.name)
+        : null;
   mockedUseSession.mockReturnValue({
-    status: 'guest',
-    user: null,
+    status,
+    user,
+    profiles,
+    activeProfileId,
     signIn,
+    addProfile,
+    switchProfile,
+    switchToGuest,
     signOut,
-    ...partial,
+    signOutAll,
   });
 }
 
@@ -169,6 +189,42 @@ describe('SettingsScreen', () => {
     setSession({ status: 'signedIn', user: { name: 'ann' } });
     await render(<SettingsScreen />);
     expect(screen.getByText('Signed in as ann')).toBeTruthy();
+  });
+
+  it('lists saved profiles, switches profiles, removes inactive profiles after confirmation, and adds profiles', async () => {
+    setSession({
+      status: 'signedIn',
+      user: { name: 'alice', primaryBlog: 'aliceblog', primaryBlogUuid: 't:alice' },
+      profiles: [
+        {
+          id: 't:alice',
+          user: { name: 'alice', primaryBlog: 'aliceblog', primaryBlogUuid: 't:alice' },
+        },
+        {
+          id: 't:bob',
+          user: { name: 'bob', primaryBlog: 'bobblog', primaryBlogUuid: 't:bob' },
+        },
+      ],
+      activeProfileId: 't:alice',
+    });
+    await render(<SettingsScreen />);
+
+    expect(screen.getByText('Saved per profile')).toBeTruthy();
+    expect(screen.getByText(/apply to aliceblog\./)).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('row-profile-t:bob'));
+    expect(switchProfile).toHaveBeenCalledWith('t:bob');
+
+    await fireEvent.press(screen.getByTestId('row-guest-mode'));
+    expect(switchToGuest).toHaveBeenCalledTimes(1);
+
+    await fireEvent.press(screen.getByTestId('row-add-profile'));
+    expect(addProfile).toHaveBeenCalledTimes(1);
+
+    await fireEvent.press(screen.getByTestId('row-remove-profile-t:bob'));
+    expect(screen.getByText('Remove bobblog?')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('confirm-remove-profile-confirm'));
+    expect(signOut).toHaveBeenCalledWith('t:bob');
   });
 
   it('shows the version and opens the API links', async () => {

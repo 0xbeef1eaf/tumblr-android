@@ -8,7 +8,7 @@ import { toast } from '@/ui/primitives/toastStore';
 
 import { useAuthStore } from './authStore';
 import { followKey, useInteractionStore } from './interactionStore';
-import { FOLLOWING_QUERY_KEY, useFollowing } from './useFollowing';
+import { FOLLOWING_QUERY_KEY, followingQueryKey, useFollowing } from './useFollowing';
 
 export interface FollowState {
   isFollowing: boolean;
@@ -56,13 +56,20 @@ export function useFollow(
     mutationFn: (target: boolean) =>
       target ? follow(blogUrl(blogName)) : unfollow(blogUrl(blogName)),
     onMutate: (target) => {
+      const profileId = useAuthStore.getState().activeProfileId;
       useInteractionStore.getState().setFollow(blogName, target);
+      return { profileId };
     },
-    onError: (_error, target) => {
-      useInteractionStore.getState().setFollow(blogName, !target);
-      toast.error(target ? `Couldn't follow ${blogName}` : `Couldn't unfollow ${blogName}`);
+    onError: (_error, target, context) => {
+      if (context?.profileId && useAuthStore.getState().activeProfileId === context.profileId) {
+        useInteractionStore.getState().setFollow(blogName, !target);
+        toast.error(target ? `Couldn't follow ${blogName}` : `Couldn't unfollow ${blogName}`);
+      }
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: FOLLOWING_QUERY_KEY }),
+    onSettled: (_data, _error, _vars, context) => {
+      const key = context?.profileId ? followingQueryKey(context.profileId) : FOLLOWING_QUERY_KEY;
+      return queryClient.invalidateQueries({ queryKey: key });
+    },
   });
 
   const inList = blogs.some((b) => followKey(b.name) === key);

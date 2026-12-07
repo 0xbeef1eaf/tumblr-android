@@ -29,6 +29,8 @@ export interface AuthorizeDeps {
   clientId?: string;
   /** Presents the sign-in screen; defaults to `router.push(SIGN_IN_ROUTE)`. */
   openSignIn?: () => void;
+  /** Isolate WebView session cookies so a different Tumblr account can sign in. */
+  freshSession?: boolean;
 }
 
 export type AuthorizeResult = OAuthFlowResult;
@@ -46,7 +48,12 @@ export async function authorize(deps: AuthorizeDeps = {}): Promise<AuthorizeResu
   const redirectUri = deps.redirectUri ?? getOAuthRedirectUri();
   const url = buildAuthorizeUrl({ clientId, redirectUri, state, scopes: OAUTH_SCOPES });
   const flow = useOAuthFlowStore.getState();
-  const result = flow.begin({ url, state, redirectUri });
+  const result = flow.begin({
+    url,
+    state,
+    redirectUri,
+    ...(deps.freshSession ? { freshSession: true } : {}),
+  });
   try {
     (deps.openSignIn ?? (() => router.push(SIGN_IN_ROUTE)))();
   } catch (error) {

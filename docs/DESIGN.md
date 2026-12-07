@@ -49,7 +49,7 @@ root URL to `/dashboard`); Explore stays at `/`.
 ## 3. Screens
 
 ### 3.1 Explore (`/`)
-- Header: app name, sign-in button (guest) or avatar (signed in).
+- Header: app name, sign-in button (pure guest) or profile switcher avatar button (`ProfileHeaderButton`, opening the profile switcher sheet to switch profiles, browse as guest, add a profile, or open the active blog).
 - Search pill "Search tags and blogs" under the header → `/search` (§3.3).
 - Section "Recent": horizontally scrolling chips of last 10 searches/tags.
 - Section "Start here": curated starter tags (`photography`, `illustration`,
@@ -206,19 +206,19 @@ root URL to `/dashboard`); Explore stays at `/`.
   readable message and Retry. Cancel or back closes it (sign-in cancelled, no toast);
   reaching the callback URL closes it and finishes sign-in. Opened with no sign-in in
   progress it shows "Nothing to sign in to." and goes straight back.
-- Account: Sign in / Sign out, shows primary blog name.
+- Profiles: list of saved Tumblr profiles (switch between them, browse as guest while keeping saved profiles, add another profile in an isolated-cookie WebView, remove an inactive profile, or sign out); also reachable from the profile switcher button in the Dashboard, For You, Notifications, Explore and Likes headers.
 - Grid: columns 2 / 3 (default 2 on phones < 600 dp, 3 otherwise), show
   blog name overlay on tiles (on/off).
 - Feed buffer: for Dashboard and for For You separately, how many posts stay loaded
   ahead of the one shown in the full-screen viewer (10 / 20 / 40 / 80; default 20 for
   Dashboard, 40 for For You). Larger values mean more swiping before a wait, for more data
   and API calls.
-- Content: Safe mode (blur items whose post is flagged by Tumblr or whose
+- Content (saved per profile): Safe mode (blur items whose post is flagged by Tumblr or whose
   blog `is_adult`/`is_nsfw`; default on), autoplay GIFs on cellular (default on),
-  autoplay video (default off), hide posts you've seen (default off), local picks in For You
+  autoplay video (default off), hide posts you've seen (default off, tracked per profile), local picks in For You
   (default on; §3.2b) and, while they are on, "Likes to learn from" (60 / 200 / 500 / 1000
   of your most recent likes; default 200).
-- Storage: image cache size, "Clear cache", "Clear search history".
+- Storage: image cache size, "Clear cache", "Clear search history" (per profile), "Clear seen posts" (per profile).
 - About: version, licences, link to Tumblr API terms.
 
 ## 4. Gallery tile
@@ -277,4 +277,4 @@ root URL to `/dashboard`); Explore stays at `/`.
 ## 8. Out of scope (v1)
 
 Posting new content, asks, messaging, communities, text-post reading beyond captions,
-following tags, multi-account. Notifications are read-only (no marking as read, no replying).
+following tags. Notifications are read-only (no marking as read, no replying).

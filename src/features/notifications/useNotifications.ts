@@ -49,13 +49,18 @@ export interface NotificationsResult {
   updatedAt: number;
 }
 
-/** The signed-in user's activity on their primary blog, paged by `before`. */
+/** The signed-in profile's activity on its primary blog, paged by `before`. */
 export function useNotifications(filter: NotificationFilter = 'all'): NotificationsResult {
   const signedIn = useAuthStore((s) => s.status === 'signedIn');
+  const activeProfileId = useAuthStore((s) => s.activeProfileId);
   const blog = useAuthStore((s) => s.user?.primaryBlog);
   const queryClient = useQueryClient();
-  const enabled = signedIn && !!blog;
-  const queryKey = useMemo(() => [NOTIFICATIONS_QUERY_ROOT, blog ?? '', filter], [blog, filter]);
+  const profileId = activeProfileId ?? '';
+  const enabled = signedIn && !!blog && profileId.length > 0;
+  const queryKey = useMemo(
+    () => [NOTIFICATIONS_QUERY_ROOT, profileId, blog ?? '', filter],
+    [profileId, blog, filter],
+  );
 
   const query = useInfiniteQuery({
     queryKey,

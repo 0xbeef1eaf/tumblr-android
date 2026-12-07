@@ -1,11 +1,15 @@
+import { setActiveProfileScope } from '@/lib/profileScope';
+
 import { makeItem } from './items.testutil';
 import {
   clearSeen,
+  clearSeenForProfile,
   flushSeen,
   hideSeen,
   markSeen,
   MAX_SEEN,
   mediaKey,
+  migrateLegacySeenToProfile,
   resetSeenForTest,
   seenAt,
   seenCount,
@@ -18,8 +22,15 @@ const withUrl = (id: string, url: string) =>
   makeItem({ id, variants: [{ url, width: 640, height: 960 }] });
 
 beforeEach(() => {
+  setActiveProfileScope(null);
   clearSeen();
+  clearSeenForProfile('profile-a');
+  clearSeenForProfile('profile-b');
   resetSeenForTest();
+});
+
+afterEach(() => {
+  setActiveProfileScope(null);
 });
 
 describe('mediaKey', () => {
@@ -74,5 +85,38 @@ describe('seen history', () => {
     const a = withUrl('1:0', 'https://i.ytimg.com/vi/abc/hqdefault.jpg');
     const b = withUrl('2:0', 'https://i.ytimg.com/vi/xyz/hqdefault.jpg');
     expect(mediaKey(a)).not.toBe(mediaKey(b));
+  });
+
+  it('isolates seen history per profile and flushes pending writes on switch', () => {
+    const itemA = withUrl('1:0', tumblrUrl('aaaaaaaaaaaaaaaaaaaa'));
+    const itemB = withUrl('2:0', tumblrUrl('bbbbbbbbbbbbbbbbbbbb'));
+
+    setActiveProfileScope('profile-a');
+    markSeen([itemA], 1_000);
+    // Switch without calling flushSeen() manually: pending timer flushes to profile-a.
+    setActiveProfileScope('profile-b');
+    expect(seenCount()).toBe(0);
+    expect(seenAt(mediaKey(itemA))).toBeUndefined();
+
+    markSeen([itemB], 2_000);
+    setActiveProfileScope('profile-a');
+    expect(seenAt(mediaKey(itemA))).toBe(1_000);
+    expect(seenAt(mediaKey(itemB))).toBeUndefined();
+
+    clearSeenForProfile('profile-b');
+    setActiveProfileScope('profile-b');
+    expect(seenCount()).toBe(0);
+    setActiveProfileScope('profile-a');
+    expect(seenAt(mediaKey(itemA))).toBe(1_000);
+  });
+
+  it('migrates legacy guest seen history to a profile once', () => {
+    const item = withUrl('1:0', tumblrUrl('eeeeeeeeeeeeeeeeeeee'));
+    markSeen([item], 4_000);
+    migrateLegacySeenToProfile('profile-a');
+
+    expect(seenCount()).toBe(0);
+    setActiveProfileScope('profile-a');
+    expect(seenAt(mediaKey(item))).toBe(4_000);
   });
 });

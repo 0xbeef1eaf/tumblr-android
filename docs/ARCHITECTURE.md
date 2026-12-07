@@ -60,9 +60,9 @@ src/
     blog/                    BlogHeader, useBlogInfo, useBlogPosts, useFollow
     tag/                     useTaggedPosts
     post/                    PostDetail, NpfRenderer, useLike, useReblog
-    auth/                    useSession, SignInButton, authStore, oauth (authorize), oauthFlowStore, SignInScreen/SignInWebView
+    auth/                    useSession, SignInButton, ProfileHeaderButton, ProfileSwitcherSheet, authStore, oauth (authorize), oauthFlowStore, queryKeys, SignInScreen/SignInWebView
     credentials/             useCredentialsStore, useCredentialsBootstrap, useApiKeyStatus, ConnectAppCard
-    settings/                settingsStore, SettingsScreen, TumblrApiSection, CredentialsSheet
+    settings/                settingsStore, SettingsScreen, ProfilesSection, TumblrApiSection, CredentialsSheet
     explore/                 StarterTags, RecentChips, FollowingRow, SuggestedBlogs, useSuggestedBlogs, suggestions (ranking)
     notifications/           NotificationsScreen, NotificationRow, useNotifications, notificationText
   ui/
@@ -72,6 +72,7 @@ src/
   lib/
     queryClient.ts           QueryClient + persister + useSyncOnlineManager (expo-network → onlineManager)
     network.ts               useNetworkState(): { isConnected, isCellular, isLoading } over expo-network
+    profileScope.ts          Active profile scope bus for local stores (seenStore, searchHistoryStore, settingsStore)
     storage.ts               MMKV instance + zustand storage adapter
     env.ts                   optional EXPO_PUBLIC_* fallbacks: read + validation
     log.ts
@@ -104,22 +105,23 @@ Tumblr API ──fetch──▶ api/client (auth, retry, zod) ──▶ endpoint
 ```
 
 - Query keys: `['tagged', tag]`, `['blog', name, 'posts', {tag}]`, `['blog', name, 'info']`,
-  `['dashboard']`, `['forYou']`, `['likes']`, `['user']`, `['following']`, `['post', blog, id]`,
-  `['blog', name, 'following']`, `['suggestedBlogs', user, 'sources' | 'exclude', …]`,
-  `['notifications', blog, filter]`, `['recs', user, 'profile', likes]`, `['recs', user, 'round', likes, n]` (For You local
+  `['dashboard', profileId]`, `['forYou', profileId, ...]`, `['likes', profileId]`,
+  `['user', profileId]`, `['following', profileId]`, `['post', blog, id]`,
+  `['blog', name, 'following']`, `['suggestedBlogs', profileId, 'sources' | 'exclude', …]`,
+  `['notifications', profileId, blog, filter]`, `['recs', profileId, 'profile', likes]`, `['recs', profileId, 'round', likes, n]` (For You local
   picks, §4.1: memory only, `staleTime` 6 h, dropped on sign-out and on a credential change).
-  For You is `['forYou', 'mixed' | 'tumblr']` (local picks on / off).
-  Persisted roots: `tagged`, `blog`, `dashboard`, `forYou`, `likes`; dropped on sign-out:
+  For You is `['forYou', profileId, 'mixed', likesHistory]` or `['forYou', profileId, 'tumblr']` (local picks on / off).
+  Persisted roots: `tagged`, `blog`, `dashboard`, `forYou`, `likes`; dropped on profile sign-out (or all profiles on credential change):
   `dashboard`, `forYou`, `likes`, `user`, `following`, `suggestedBlogs`, `notifications`
   (`notifications` is never persisted, `staleTime` 1 min). `['blog', name, 'following']` is
   persisted under the `blog` root (`staleTime` 6 h) and, like every `blog` query, is dropped
-  or reset on sign-in and sign-out (viewer-dependent roots). `suggestedBlogs` is memory only
-  (`staleTime` 1 h), keyed by the signed-in user, and dropped on sign-out and on a
+  or reset on sign-in, profile switch, and sign-out (viewer-dependent roots). `suggestedBlogs` is memory only
+  (`staleTime` 1 h), keyed by the signed-in profile, and dropped on sign-out and on a
   credential change.
 - `staleTime` 5 min for galleries, 1 h for blog info/avatars; cache persisted to MMKV
   with `maxAge` 24 h (gallery pages only; never auth).
 - Mutations are optimistic (like toggles instantly, rolls back on error) and
-  invalidate `['likes']`.
+  invalidate `['likes', profileId]`.
 - Pull-to-refresh calls `useGalleryPaging().refresh()`: it trims the cached infinite data
   to its first page (`setQueryData` → `pages`/`pageParams` sliced to 1) and refetches, so
   only page 1 is requested, the old first-page items stay visible under the spinner
@@ -328,13 +330,14 @@ The secret is theirs, on their own device, so the direct exchange is fine in eve
    - `EXPO_PUBLIC_TOKEN_EXCHANGE_URL` → the optional proxy (`proxy/`), which adds its secret;
    - otherwise `AuthConfigError("Add your Tumblr app's consumer secret in Settings to sign
      in")` (or "consumer key and secret" when there is no key).
-6. Tokens (`access_token`, `refresh_token`, `expires_at`) go in SecureStore.
-   `client.ts` refreshes proactively when < 60 s remain and serialises
-   concurrent refreshes with a single in-flight promise.
-7. **Changing credentials**: saving new ones or "Remove credentials" signs out (tokens
+6. Tokens (`access_token`, `refresh_token`, `expires_at`) go in SecureStore, keyed per profile (`tumblr.oauth.tokens.<encodedProfileId>`).
+   `client.ts` refreshes proactively when < 60 s remain, serialises
+   concurrent refreshes with a single in-flight promise, and guards against stale 401s across profile switches.
+   Adding a second profile opens `SignInWebView` with `incognito={true}` and `sharedCookiesEnabled={false}` so Tumblr prompts for the new account without clearing existing tokens; switching profiles preserves each profile's cached feeds, recommendations (`forYou`, `recs`, `suggestedBlogs`), seen posts, search history, and content settings via `profileScope`.
+7. **Changing credentials**: saving new ones or "Remove credentials" signs out all profiles (tokens
    belong to the app that issued them) and drops the `blog`, `tagged`, `post`, `user`,
-   `dashboard`, `likes`, `following` and `notifications` queries.
-8. `useSession()` exposes `{ status: 'guest'|'signedIn'|'loading', user, signIn, signOut }`.
+   `dashboard`, `forYou`, `likes`, `following`, `suggestedBlogs`, `notifications`, and `recs` queries.
+8. `useSession()` exposes `{ status: 'guest'|'signedIn'|'loading', user, profiles, activeProfileId, signIn, addProfile, switchProfile, switchToGuest, signOut, signOutAll }`.
 
 ## 8. Performance budget
 

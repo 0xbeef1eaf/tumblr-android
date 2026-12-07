@@ -8,6 +8,8 @@ export interface OAuthFlowRequest {
   url: string;
   state: string;
   redirectUri: string;
+  /** When true, isolate WebView cookies so the user can sign into another Tumblr account. */
+  freshSession?: boolean;
 }
 
 export type OAuthFlowResult =

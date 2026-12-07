@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { avatarUrl } from '@/api/endpoints/blog';
+import { useSession } from '@/features/auth';
 import { Pressable, Skeleton, Text } from '@/ui/primitives';
 import { radius, spacing, useTheme } from '@/ui/theme';
 
@@ -176,9 +177,11 @@ function SuggestedBlogsInner({ useFollowingHook }: { useFollowingHook: UseFollow
 
 /** "Blogs you might like" — who the blogs you follow follow. Signed-in only (DESIGN §3.1). */
 export function SuggestedBlogs() {
+  const { user, activeProfileId } = useSession();
   const useFollowingHook = useFollowingAvailability();
   if (!useFollowingHook) return null;
-  return <SuggestedBlogsInner useFollowingHook={useFollowingHook} />;
+  const profileKey = activeProfileId ?? user?.name ?? 'guest';
+  return <SuggestedBlogsInner key={profileKey} useFollowingHook={useFollowingHook} />;
 }
 
 const styles = StyleSheet.create({

@@ -108,8 +108,8 @@ export function useSuggestedBlogs(
   keep: ReadonlySet<string> = NO_KEEP,
 ): SuggestedBlogsResult {
   const queryClient = useQueryClient();
-  const { user } = useSession();
-  const userKey = user?.name ?? '';
+  const { user, activeProfileId } = useSession();
+  const userKey = activeProfileId ?? user?.name ?? '';
   const following = useFollowingHook();
   const followed = following.blogs;
 
@@ -153,7 +153,11 @@ export function useSuggestedBlogs(
 
   const suggestions = useMemo(() => {
     if (!sourceLists.data || !exclusionSettled) return [];
-    const ownBlogs = queryClient.getQueryData<UserInfo>(['user'])?.blogs.map((b) => b.name) ?? [];
+    const ownBlogs =
+      (
+        queryClient.getQueryData<UserInfo>(['user', userKey]) ??
+        queryClient.getQueryData<UserInfo>(['user'])
+      )?.blogs.map((b) => b.name) ?? [];
     const keepKeys = new Set(Array.from(keep, blogKey));
     const exclude = [...(followed ?? []).map((b) => b.name), ...(moreFollowed.data ?? [])].filter(
       (name) => !keepKeys.has(blogKey(name)),
@@ -161,7 +165,16 @@ export function useSuggestedBlogs(
     if (user?.name) exclude.push(user.name);
     if (user?.primaryBlog) exclude.push(user.primaryBlog);
     return rankSuggestions(sourceLists.data, [...exclude, ...ownBlogs]);
-  }, [sourceLists.data, exclusionSettled, moreFollowed.data, followed, keep, user, queryClient]);
+  }, [
+    sourceLists.data,
+    exclusionSettled,
+    moreFollowed.data,
+    followed,
+    keep,
+    user,
+    userKey,
+    queryClient,
+  ]);
 
   return {
     suggestions,

@@ -6,6 +6,7 @@ import { setTokenProvider } from '@/api/client';
 import { useToastStore } from '@/ui/primitives/toastStore';
 
 import { createClient, createWrapper, resetAuthState, signInForTest } from './auth.testutil';
+import { followingQueryKey } from './queryKeys';
 import { useFollow } from './useFollow';
 import { useFollowing } from './useFollowing';
 
@@ -58,7 +59,9 @@ describe('useFollow', () => {
       result.current.toggle();
     });
     expect(result.current.isFollowing).toBe(false);
-    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['following'] }));
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: followingQueryKey('t:abc') }),
+    );
     expect(calls).toEqual([{ path: '/v2/user/unfollow', url: `${FOLLOWED}.tumblr.com` }]);
     expect(result.current.isFollowing).toBe(false);
   });
@@ -76,7 +79,9 @@ describe('useFollow', () => {
       result.current.toggle();
     });
     expect(result.current.isFollowing).toBe(true);
-    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['following'] }));
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: followingQueryKey('t:abc') }),
+    );
     expect(calls[0]).toEqual({ path: '/v2/user/follow', url: `${NOT_FOLLOWED}.tumblr.com` });
   });
 

@@ -236,11 +236,11 @@ function NotificationsList() {
 /** Notifications tab: activity on the user's primary blog; guests are asked to sign in. */
 export function NotificationsScreen() {
   const { colors } = useTheme();
-  const { status } = useSession();
+  const { status, activeProfileId } = useSession();
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       {status === 'signedIn' ? (
-        <NotificationsList />
+        <NotificationsList key={activeProfileId ?? 'active'} />
       ) : status === 'loading' ? (
         <View style={styles.center} testID="notifications-session-loading">
           <ActivityIndicator color={colors.accent} />

@@ -8,6 +8,7 @@ import type { GalleryItem } from '@/domain/galleryItem';
 import { toast } from '@/ui/primitives/toastStore';
 
 import { useAuthStore } from './authStore';
+import { dashboardQueryKey } from './queryKeys';
 import { useUser } from './useUser';
 
 export interface ReblogInput {
@@ -32,12 +33,17 @@ export function useReblog(): ReblogState {
     sessionBlog ?? user.data?.blogs.find((b) => b.primary)?.name ?? user.data?.blogs[0]?.name;
 
   const mutation = useMutation({
-    mutationFn: async ({ item, comment, tags }: ReblogInput) => {
-      if (!targetBlog) throw new Error('No blog to reblog to');
+    mutationFn: async ({
+      item,
+      comment,
+      tags,
+      blog,
+    }: ReblogInput & { blog?: string; profileId: string | null }) => {
+      if (!blog) throw new Error('No blog to reblog to');
       const parentTumblelogUuid =
         item.blogUuid ?? (await getBlogInfo(item.blogName)).uuid ?? item.blogName;
       return reblogRequest({
-        blog: targetBlog,
+        blog,
         parentTumblelogUuid,
         parentPostId: item.postId,
         reblogKey: item.reblogKey,
@@ -45,12 +51,13 @@ export function useReblog(): ReblogState {
         tags,
       });
     },
-    onSuccess: () => {
+    onSuccess: (_data, { blog, profileId }) => {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
         () => undefined,
       );
-      toast.success(`Reblogged to ${targetBlog}`);
-      void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      toast.success(`Reblogged to ${blog}`);
+      const key = profileId ? dashboardQueryKey(profileId) : ['dashboard'];
+      void queryClient.invalidateQueries({ queryKey: key });
     },
     onError: () => toast.error("Couldn't reblog this post"),
   });
@@ -63,13 +70,17 @@ export function useReblog(): ReblogState {
         return false;
       }
       try {
-        await mutateAsync(input);
+        await mutateAsync({
+          ...input,
+          blog: targetBlog,
+          profileId: useAuthStore.getState().activeProfileId,
+        });
         return true;
       } catch {
         return false;
       }
     },
-    [signedIn, mutateAsync],
+    [signedIn, mutateAsync, targetBlog],
   );
 
   return { reblog, isPending };

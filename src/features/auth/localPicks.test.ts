@@ -124,6 +124,20 @@ describe('fetchProfile', () => {
     await expect(fetchProfile(client, USER)).rejects.toThrow();
     expect(client.getQueryData(recsProfileKey(USER.name))).toBeUndefined();
   });
+
+  it('keys recommendations separately when profileId differs', async () => {
+    serveLocalPicks();
+    const client = createTestQueryClient();
+    const profileA = await fetchProfile(client, { ...USER, profileId: 't:alice' });
+    const profileB = await fetchProfile(client, {
+      profileId: 't:bob',
+      name: 'bob',
+      primaryBlog: 'bob',
+    });
+    expect(client.getQueryData(recsProfileKey('t:alice'))).toBe(profileA);
+    expect(client.getQueryData(recsProfileKey('t:bob'))).toBe(profileB);
+    expect(profileA).not.toBe(profileB);
+  });
 });
 
 describe('takeLocalPicks', () => {

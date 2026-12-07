@@ -12,7 +12,12 @@ import {
 
 import { useOAuthFlowStore, type OAuthFlowResult } from './oauthFlowStore';
 import { SignInScreen } from './SignInScreen';
-import { httpErrorMessage, LOAD_ERROR_MESSAGE, SIGN_IN_TITLE } from './SignInWebView';
+import {
+  ADD_PROFILE_TITLE,
+  httpErrorMessage,
+  LOAD_ERROR_MESSAGE,
+  SIGN_IN_TITLE,
+} from './SignInWebView';
 
 const mockGoBack = jest.fn();
 const mockCanGoBack = jest.fn(() => true);
@@ -53,6 +58,20 @@ describe('SignInScreen', () => {
     expect(props.sharedCookiesEnabled).toBe(true);
     await act(async () => props.onLoadEnd?.(navigationEvent(AUTHORIZE)));
     expect(screen.queryByTestId('sign-in-loading')).toBeNull();
+  });
+
+  it('uses an incognito WebView with isolated cookies when freshSession is true', async () => {
+    useOAuthFlowStore.getState().begin({
+      url: AUTHORIZE,
+      state: 's1',
+      redirectUri: CALLBACK,
+      freshSession: true,
+    });
+    await renderWithProviders(<SignInScreen />);
+    expect(screen.getByText(ADD_PROFILE_TITLE)).toBeTruthy();
+    const props = lastWebViewProps();
+    expect(props.incognito).toBe(true);
+    expect(props.sharedCookiesEnabled).toBe(false);
   });
 
   it('lets ordinary pages load, including look-alike callback paths', async () => {

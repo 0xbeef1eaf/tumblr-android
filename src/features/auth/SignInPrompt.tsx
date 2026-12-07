@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Icon, Text, type IconName } from '@/ui/primitives';
-import { spacing } from '@/ui/theme';
+import { Icon, Pressable, Text, type IconName } from '@/ui/primitives';
+import { radius, spacing, useTheme } from '@/ui/theme';
 
+import { ProfileSwitcherSheet } from './ProfileSwitcherSheet';
 import { SignInButton } from './SignInButton';
+import { useSession } from './useSession';
 
 export interface SignInPromptProps {
   icon?: IconName;
@@ -11,8 +14,12 @@ export interface SignInPromptProps {
   body: string;
 }
 
-/** Centered "sign in to use this" panel for guest mode. */
+/** Centered "sign in to use this" panel for guest mode (offers profile switching when saved). */
 export function SignInPrompt({ icon = 'person-circle-outline', title, body }: SignInPromptProps) {
+  const { colors } = useTheme();
+  const { profiles = [] } = useSession();
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+
   return (
     <View style={styles.root} testID="sign-in-prompt">
       <Icon name={icon} size={56} tone="textSecondary" />
@@ -23,6 +30,21 @@ export function SignInPrompt({ icon = 'person-circle-outline', title, body }: Si
         {body}
       </Text>
       <SignInButton />
+      {profiles.length > 0 ? (
+        <>
+          <Pressable
+            onPress={() => setSwitcherOpen(true)}
+            accessibilityLabel="Switch profile"
+            testID="sign-in-prompt-switch"
+            style={[styles.switchButton, { borderColor: colors.border }]}
+          >
+            <Text variant="bodyStrong" tone="accent">
+              Switch profile
+            </Text>
+          </Pressable>
+          <ProfileSwitcherSheet visible={switcherOpen} onClose={() => setSwitcherOpen(false)} />
+        </>
+      ) : null}
     </View>
   );
 }
@@ -34,5 +56,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: spacing.xl,
     gap: spacing.md,
+  },
+  switchButton: {
+    borderRadius: radius.chip,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: spacing.xl,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

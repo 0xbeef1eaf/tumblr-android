@@ -5,8 +5,10 @@ import type { Env } from '@/lib/env';
 import { API, server } from '@/test/msw';
 
 import {
+  adaptTokenStoreToProfileStore,
   assertSignInConfigured,
   AuthConfigError,
+  createMemoryProfileTokenStore,
   createMemoryTokenStore,
   exchangeCode,
   isExpiring,
@@ -15,9 +17,12 @@ import {
   OAUTH_REDIRECT_URI,
   OAuthError,
   parseAuthorizationResponse,
+  profileTokenStoreKey,
   refreshToken,
   RELEASE_ENV_SECRET_MESSAGE,
   resolveTokenEndpoint,
+  secureProfileTokenStore,
+  secureStoreKeySegment,
   secureTokenStore,
   tokenSetFromResponse,
   type TokenSet,
@@ -250,6 +255,55 @@ describe('token stores', () => {
     await expect(store.load()).resolves.toEqual(tokens);
     await store.clear();
     await expect(store.load()).resolves.toBeNull();
+  });
+
+  it('encodes profile SecureStore keys safely without collisions', () => {
+    const k1 = profileTokenStoreKey('t:Px1_abc');
+    const k2 = profileTokenStoreKey('t:Px1_5f_abc');
+    expect(k1).toMatch(/^[a-zA-Z0-9._-]+$/);
+    expect(k2).toMatch(/^[a-zA-Z0-9._-]+$/);
+    expect(k1).not.toBe(k2);
+    expect(secureStoreKeySegment('t:123')).toBe('t_3a_123');
+  });
+
+  it.each([
+    ['memory profile store', createMemoryProfileTokenStore()],
+    ['secure profile store (jest memory impl)', secureProfileTokenStore],
+  ])('%s isolates tokens by profile id and handles legacy tokens', async (_name, store) => {
+    const t1: TokenSet = { accessToken: 'a1', refreshToken: 'r1', expiresAt: 10 };
+    const t2: TokenSet = { accessToken: 'a2', refreshToken: 'r2', expiresAt: 20 };
+    const legacy: TokenSet = { accessToken: 'old', expiresAt: 5 };
+
+    await store.save('p1', t1);
+    await store.save('p2', t2);
+    await store.saveLegacy(legacy);
+
+    await expect(store.load('p1')).resolves.toEqual(t1);
+    await expect(store.load('p2')).resolves.toEqual(t2);
+    await expect(store.loadLegacy()).resolves.toEqual(legacy);
+
+    await store.remove('p1');
+    await expect(store.load('p1')).resolves.toBeNull();
+    await expect(store.load('p2')).resolves.toEqual(t2);
+
+    await store.clearLegacy();
+    await expect(store.loadLegacy()).resolves.toBeNull();
+    await store.remove('p2');
+  });
+
+  it('adapts a legacy single-slot TokenStore for profile operations', async () => {
+    const legacyTokens: TokenSet = { accessToken: 'legacy', expiresAt: 1 };
+    const base = createMemoryTokenStore(legacyTokens);
+    const adapted = adaptTokenStoreToProfileStore(base);
+
+    await expect(adapted.loadLegacy()).resolves.toEqual(legacyTokens);
+    const next: TokenSet = { accessToken: 'p1', expiresAt: 2 };
+    await adapted.save('p1', next);
+    await adapted.clearLegacy();
+    await expect(base.load()).resolves.toEqual(next);
+    await expect(adapted.loadLegacy()).resolves.toBeNull();
+    await adapted.remove('p1');
+    await expect(base.load()).resolves.toBeNull();
   });
 });
 

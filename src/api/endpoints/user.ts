@@ -17,10 +17,11 @@ import {
 
 import { blogPath } from './blog';
 
-/** `GET /v2/user/info` (OAuth). */
-export async function getUserInfo(signal?: AbortSignal): Promise<UserInfo> {
+/** `GET /v2/user/info` (OAuth). Pass `bearerToken` to query a specific token without touching the active session. */
+export async function getUserInfo(signal?: AbortSignal, bearerToken?: string): Promise<UserInfo> {
   const response = await apiFetch('/v2/user/info', {
     auth: 'bearer',
+    bearerToken,
     schema: UserInfoResponseSchema,
     signal,
   });

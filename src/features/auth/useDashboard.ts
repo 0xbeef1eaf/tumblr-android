@@ -5,6 +5,7 @@ import { useGalleryMinItems, useGalleryPaging, type GalleryItem } from '@/featur
 
 import { useAuthStore } from './authStore';
 import type { GalleryFeed } from './feed';
+import { dashboardQueryKey } from './queryKeys';
 
 /** `/user/dashboard` caps `limit` at 20 (API.md). */
 const PAGE_SIZE = 20;
@@ -76,9 +77,11 @@ export interface UseDashboardOptions {
 /** Media from followed blogs. */
 export function useDashboard({ filterItems }: UseDashboardOptions = {}): GalleryFeed {
   const signedIn = useAuthStore((s) => s.status === 'signedIn');
+  const activeProfileId = useAuthStore((s) => s.activeProfileId);
+  const profileId = activeProfileId ?? '';
   const minItems = useGalleryMinItems();
   return useGalleryPaging<DashboardResponse, string>({
-    queryKey: ['dashboard'],
+    queryKey: dashboardQueryKey(profileId),
     fetchPage: (cursor, signal) =>
       getDashboard({
         limit: PAGE_SIZE,
@@ -87,7 +90,7 @@ export function useDashboard({ filterItems }: UseDashboardOptions = {}): Gallery
       }),
     getItems: (page) => normalizePosts(page.posts),
     getNextCursor: dashboardNextCursor,
-    enabled: signedIn,
+    enabled: signedIn && profileId.length > 0,
     minItems,
     filterItems,
   });
